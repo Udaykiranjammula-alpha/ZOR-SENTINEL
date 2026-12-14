@@ -18,6 +18,18 @@ export function OverviewPage() {
   const cpuSeries = useMemo(() => samples.map((s) => s.cpu), [samples]);
   const memSeries = useMemo(() => samples.map((s) => (s.memUsed !== null && snapshot?.memory.totalBytes ? (s.memUsed / snapshot.memory.totalBytes) * 100 : null)), [samples, snapshot]);
   const rxSeries = useMemo(() => samples.map((s) => s.rx), [samples]);
+  const adapters = snapshot?.gpu?.adapters ?? [];
+  const primaryGpu = adapters.find((a) => a.powerState !== 'sleeping') ?? adapters[0] ?? null;
+  const sleepingGpuCount = adapters.filter((a) => a.powerState === 'sleeping').length;
+  const gpuHint = !snapshot?.gpu
+    ? 'No GPU reported'
+    : !primaryGpu
+      ? 'GPU'
+      : primaryGpu.powerState === 'sleeping'
+        ? `${primaryGpu.name} · Sleeping`
+        : sleepingGpuCount > 0
+          ? `${primaryGpu.name} · dGPU sleeping`
+          : primaryGpu.name;
   const cpuSensor = snapshot?.thermal.sensors.find((s) => s.kind === 'cpu' && s.temperatureC !== null) ?? null;
   const acpiSensor = snapshot?.thermal.sensors.find((s) => s.kind === 'other' && s.temperatureC !== null) ?? null;
   const storageSensor = snapshot?.thermal.sensors.find((s) => s.kind === 'storage' && s.temperatureC !== null) ?? null;
@@ -70,16 +82,10 @@ export function OverviewPage() {
             />
             <MetricTile
               label="GPU"
-              value={snapshot.gpu && snapshot.gpu.adapters.length ? percent(snapshot.gpu.adapters[0]!.utilizationPercent, 0) : '—'}
-              hint={
-                snapshot.gpu?.adapters[0]?.powerState === 'sleeping'
-                  ? `${snapshot.gpu.adapters[0].name} · Sleeping`
-                  : snapshot.gpu
-                    ? snapshot.gpu.adapters[0]?.name ?? 'GPU'
-                    : 'No GPU reported'
-              }
+              value={percent(primaryGpu?.utilizationPercent ?? null, 0)}
+              hint={gpuHint}
               spark={<Sparkline data={samples.map((s) => s.gpu)} color="var(--series-2)" height={28} fill />}
-              accent={tone(snapshot.gpu?.adapters[0]?.utilizationPercent ?? null, 80, 92)}
+              accent={tone(primaryGpu?.utilizationPercent ?? null, 80, 92)}
             />
             <MetricTile
               label="Network"
@@ -179,7 +185,9 @@ function CoreGrid({ snapshot }: { snapshot: NonNullable<ReturnType<typeof useTel
 }
 
 function StorageSummary({ snapshot }: { snapshot: NonNullable<ReturnType<typeof useTelemetry.getState>['snapshot']> }) {
-  const localVolumes = snapshot.storage.filter((vol) => vol.driveType !== 'virtual');
+  const localVolumes = snapshot.storage.filter(
+    (vol) => vol.driveType !== 'virtual' && !(vol.driveType === 'cdrom' && vol.totalBytes === null),
+  );
   const displayVolumes = localVolumes.length > 0 ? localVolumes : snapshot.storage;
   if (displayVolumes.length === 0) return <EmptyState title="No volumes" detail="No storage devices reported." />;
   return (

@@ -8,6 +8,10 @@ import { SegmentedControl } from '../ui/SegmentedControl';
 import { percent, bytes, rate, number } from '../../lib/format';
 import { useNow } from '../../lib/hooks/useEnvironment';
 
+function isFilteredStorageVolume(v: { driveType?: string | null; totalBytes?: number | null }): boolean {
+  return v.driveType === 'virtual' || (v.driveType === 'cdrom' && v.totalBytes == null);
+}
+
 export function StoragePage() {
   const snapshot = useTelemetry((state) => state.snapshot);
   const samples = useTelemetry((state) => state.samples);
@@ -19,12 +23,12 @@ export function StoragePage() {
   const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
 
   const allVolumes = useMemo(() => snapshot?.storage ?? [], [snapshot?.storage]);
-  const hasVirtualVolumes = allVolumes.some((v) => v.driveType === 'virtual');
+  const hasHiddenVolumes = useMemo(() => allVolumes.some(isFilteredStorageVolume), [allVolumes]);
   const volumes = useMemo(() => {
-    if (showVirtualVolumes || !hasVirtualVolumes) return allVolumes;
-    const local = allVolumes.filter((v) => v.driveType !== 'virtual');
+    if (showVirtualVolumes || !hasHiddenVolumes) return allVolumes;
+    const local = allVolumes.filter((v) => !isFilteredStorageVolume(v));
     return local.length > 0 ? local : allVolumes;
-  }, [allVolumes, showVirtualVolumes, hasVirtualVolumes]);
+  }, [allVolumes, showVirtualVolumes, hasHiddenVolumes]);
   const physicalDisks = snapshot?.physicalDisks ?? [];
 
   const throughputOption = useMemo(() => ({
@@ -51,7 +55,7 @@ export function StoragePage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {hasVirtualVolumes && (
+          {hasHiddenVolumes && (
             <SegmentedControl
               value={showVirtualVolumes ? 'all' : 'local'}
               onChange={(v) => setShowVirtualVolumes(v === 'all')}

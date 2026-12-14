@@ -1,12 +1,20 @@
 # ZOR Sentinel — Windows Desktop Packaging Guide
 
+> **Standalone Portable Package (All Windows 10/11 x64 Laptops):** `IMPLEMENTED AND VERIFIED` ([scripts/build_portable.ps1](file:///F:/app/ZOR-SENTINEL/scripts/build_portable.ps1) -> `dist\ZOR-Sentinel-Portable\` & `37.2 MB` ZIP with embedded Python 3.12.5, zero pre-installed Python/Node required on target laptops).  
 > **Native Windows Desktop Tray Mode:** `IMPLEMENTED AND VERIFIED` (`.\START-ZOR.ps1 -App` / [ZOR-Sentinel-Desktop.cmd](file:///F:/app/ZOR-SENTINEL/ZOR-Sentinel-Desktop.cmd) + `scripts\tray\ZorTray.exe`).  
 > **Tauri v2 Installer (`src-tauri/`):** `MANIFEST & TRAY CODE READY; MSI/NSIS BUILD BLOCKED BY MISSING RUST/MSVC TOOLCHAIN ON HOST`.
 
 ## 1. Native Windows App & System Tray Mode (Operational Today)
 Built into Windows without requiring Rust or Visual Studio Build Tools:
-- **System Tray Host ([scripts/tray/ZorTray.cs](file:///F:/app/ZOR-SENTINEL/scripts/tray/ZorTray.cs)):** Compiled during `.\SETUP-ZOR.ps1` via `.NET Framework 4.0 csc.exe` into `scripts\tray\bin\ZorTray.exe` (`~31 MB` WS, single-instance named Mutex).
-- **Frameless App Window:** Opens ZOR Sentinel via Edge/Chrome `--app=http://127.0.0.1:8765/` with isolated profile data under `F:\app\ZOR-SENTINEL\data\app-profile` and ZOR Sentinel's shield icon ([scripts/tray/zor_sentinel.ico](file:///F:/app/ZOR-SENTINEL/scripts/tray/zor_sentinel.ico)).
+- **System Tray Host ([scripts/tray/ZorTray.cs](file:///F:/app/ZOR-SENTINEL/scripts/tray/ZorTray.cs)):** Auto-discovers the portable or workspace root directory relative to its executable, compiled during `.\SETUP-ZOR.ps1` via `.NET Framework 4.0 csc.exe` into `scripts\tray\bin\ZorTray.exe` (single-instance named Mutex).
+- **Frameless App Window:** Opens ZOR Sentinel via Edge/Chrome/Brave `--app=http://127.0.0.1:8765/` with isolated profile data under `<root>\data\app-profile` and ZOR Sentinel's shield icon ([scripts/tray/zor_sentinel.ico](file:///F:/app/ZOR-SENTINEL/scripts/tray/zor_sentinel.ico)).
+
+### Portable Self-Contained Windows Distribution (`scripts/build_portable.ps1`)
+Run on a build machine to generate a folder/ZIP you can copy onto any Windows 10/11 x64 laptop (including folders with spaces, and with zero Python/Node.js installed on the target PC):
+```powershell
+.\scripts\build_portable.ps1 -Zip
+```
+Outputs `dist\ZOR-Sentinel-Portable\` and `dist\ZOR-Sentinel-Portable-win64.zip` (`37.2 MB`), containing embedded Python `3.12.5`, pinned site-packages + `pywin32` DLLs, compiled `frontend/dist`, `ZorSensorBridge.exe`, `ZorTray.exe`, and clean database directory initialization. Launch on any laptop via `ZOR-Sentinel-Desktop.cmd` or `ZOR-Sentinel.cmd`.
 - **Tray Menu & Shutdown:** Double-click opens the desktop window; right-click offers *Open Desktop Window*, *Open in Default Browser*, *Check Collector Status* (live `/api/v1/health` notification), and *Stop Monitoring & Quit* (cleanly runs `scripts\stop.ps1`). `.\STOP-ZOR.ps1` also terminates any owned `ZorTray.exe` instance.
 
 ## 2. Tauri v2 Desktop Project (`src-tauri/`)

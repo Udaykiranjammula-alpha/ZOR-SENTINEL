@@ -56,6 +56,7 @@ class TelemetryPipeline:
             sample_interval_ms=settings.thermals_interval_ms,
             skip_gpu_provider=lambda: self.gpu_collector.has_sleeping_gpu,
         )
+        self.gpu_collector._gpu_hint_provider = self.thermals_collector.get_gpu_hints
         self.cpu_collector = CpuCollector(
             sample_interval_ms=settings.fast_interval_ms,
             thermal_hint_provider=self.thermals_collector.get_cpu_hints,

@@ -40,6 +40,10 @@ $UnifiedUrl = "http://${BindHost}:${Port}/"
 
 if (-not $Dev) {
     if (-not (Test-Path $DistIndex)) {
+        $npmCheck = Get-Command npm -ErrorAction SilentlyContinue
+        if (-not $npmCheck) {
+            throw "Production frontend bundle not found at $DistIndex and npm is unavailable. Run SETUP-ZOR.ps1 on a build machine or use a portable bundle."
+        }
         Write-Log "Production frontend bundle not found at $DistIndex; building frontend..."
         Push-Location $FrontendDir
         try {

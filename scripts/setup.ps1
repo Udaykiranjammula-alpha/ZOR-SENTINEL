@@ -16,39 +16,44 @@ $LogsDir = Join-Path $DataDir "logs"
 Write-Host "=== ZOR Sentinel Setup ===" -ForegroundColor Cyan
 Write-Host "Project Root: $ProjectRoot"
 
-# 1. Check Python 3.12
-$py312Path = $null
-try {
-    $pyOut = & py -3.12 -c "import sys; print(sys.executable)" 2>$null
-    if ($LASTEXITCODE -eq 0 -and $pyOut) {
-        $py312Path = $pyOut.Trim()
-    }
-} catch {}
+# 1. Check Python 3.12 (preferred) or 3.11 / 3.13
+$pyPath = $null
+foreach ($pyFlag in @("-3.12", "-3.13", "-3.11")) {
+    try {
+        $pyOut = & py $pyFlag -c "import sys; print(sys.executable)" 2>$null
+        if ($LASTEXITCODE -eq 0 -and $pyOut) {
+            $pyPath = $pyOut.Trim()
+            break
+        }
+    } catch {}
+}
 
-if (-not $py312Path) {
+if (-not $pyPath) {
     $currVer = & python -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>$null
-    if ($currVer -eq "3.12") {
-        $py312Path = (Get-Command python).Source
+    if ($currVer -in @("3.11", "3.12", "3.13")) {
+        $pyPath = (Get-Command python).Source
     }
 }
 
-if (-not $py312Path) {
-    throw "Python 3.12 is required. Install Python 3.12 (x64) and re-run setup.ps1."
+if (-not $pyPath) {
+    throw "Python 3.11-3.13 (x64, Python 3.12 recommended) is required. Install Python 3.12 and re-run setup.ps1."
 }
-Write-Host "[OK] Python 3.12 found: $py312Path" -ForegroundColor Green
+Write-Host "[OK] Python found: $pyPath" -ForegroundColor Green
 
 # 2. Check .NET Framework csc.exe for sensor bridge
 $cscPath = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 if (Test-Path $cscPath) {
     Write-Host "[OK] C# compiler found: $cscPath" -ForegroundColor Green
+} elseif (Test-Path (Join-Path $BackendDir "sensor_bridge\bin\ZorSensorBridge.exe")) {
+    Write-Host "[OK] Using pre-built ZorSensorBridge.exe." -ForegroundColor Green
 } else {
     Write-Warning "csc.exe not found at $cscPath. LibreHardwareMonitor bridge will be skipped."
 }
 
-# 3. Create venv on F drive
+# 3. Create venv in project root
 if (-not (Test-Path $VenvPython)) {
-    Write-Host "Creating Python 3.12 virtual environment at $VenvDir..."
-    & $py312Path -m venv $VenvDir
+    Write-Host "Creating Python virtual environment at $VenvDir..."
+    & $pyPath -m venv $VenvDir
 }
 Write-Host "[OK] Virtual environment ready: $VenvDir" -ForegroundColor Green
 

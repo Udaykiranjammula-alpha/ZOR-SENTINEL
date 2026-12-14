@@ -36,6 +36,11 @@ data/logs/
 # Tauri / Rust build outputs
 src-tauri/target/
 
+# Portable distributables & build cache
+dist/
+build/
+runtime/
+
 # OS / Editor noise
 .DS_Store
 Thumbs.db

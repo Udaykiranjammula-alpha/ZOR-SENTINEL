@@ -11,9 +11,26 @@ namespace ZorSentinelTray
 {
     internal static class Program
     {
-        private static string _root = @"F:\app\ZOR-SENTINEL";
+        private static string _root = ResolveDefaultRoot();
         private static string _url = "http://127.0.0.1:8765/";
         private static NotifyIcon _tray;
+
+        private static string ResolveDefaultRoot()
+        {
+            try
+            {
+                string dir = AppDomain.CurrentDomain.BaseDirectory;
+                for (int i = 0; i < 6 && !string.IsNullOrEmpty(dir); i++)
+                {
+                    if (File.Exists(Path.Combine(dir, "START-ZOR.ps1")) || Directory.Exists(Path.Combine(dir, "backend")))
+                        return dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                    var parent = Directory.GetParent(dir);
+                    dir = parent != null ? parent.FullName : null;
+                }
+            }
+            catch { }
+            return AppDomain.CurrentDomain.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
 
         [STAThread]
         private static int Main(string[] args)
@@ -80,16 +97,21 @@ namespace ZorSentinelTray
 
         private static string FindChromiumAppHost()
         {
+            string localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             string[] candidates =
             {
                 @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
                 @"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+                Path.Combine(localApp, @"Microsoft\Edge\Application\msedge.exe"),
                 @"C:\Program Files\Google\Chrome\Application\chrome.exe",
                 @"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+                Path.Combine(localApp, @"Google\Chrome\Application\chrome.exe"),
+                @"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
+                Path.Combine(localApp, @"BraveSoftware\Brave-Browser\Application\brave.exe"),
             };
             foreach (string path in candidates)
             {
-                if (File.Exists(path)) return path;
+                if (!string.IsNullOrEmpty(path) && File.Exists(path)) return path;
             }
             return null;
         }

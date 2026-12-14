@@ -25,7 +25,7 @@ if (Test-Path $VitePidFile) {
     if ($VitePidText -match '^\d+$') {
         $VitePid = [int]$VitePidText
         $WmiProc = Get-CimInstance Win32_Process -Filter "ProcessId = $VitePid" -ErrorAction SilentlyContinue
-        if ($WmiProc -and $WmiProc.CommandLine -match 'ZOR-SENTINEL' -and $WmiProc.CommandLine -match 'vite') {
+        if ($WmiProc -and $WmiProc.CommandLine -match [regex]::Escape($Root) -and $WmiProc.CommandLine -match 'vite') {
             Write-Host "Stopping ZOR Sentinel frontend dev server (PID $VitePid)..."
             Stop-Process -Id $VitePid -Force -ErrorAction SilentlyContinue
         }

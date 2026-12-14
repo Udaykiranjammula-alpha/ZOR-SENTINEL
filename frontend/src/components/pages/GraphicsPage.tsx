@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTelemetry } from '../../lib/store/telemetry';
 import { usePreferences, RANGES } from '../../lib/store/preferences';
 import { Sparkline } from '../charts/Sparkline';
@@ -18,7 +18,16 @@ export function GraphicsPage() {
   const now = useNow(1000);
   const rangeSpec = RANGES.find((r) => r.key === range)!;
   const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
-  const gpu = snapshot?.gpu?.adapters[0] ?? null;
+  const adapters = useMemo(() => snapshot?.gpu?.adapters ?? [], [snapshot?.gpu?.adapters]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const gpu = useMemo(() => {
+    if (adapters.length === 0) return null;
+    if (selectedId) {
+      const found = adapters.find((a) => a.id === selectedId);
+      if (found) return found;
+    }
+    return adapters.find((a) => a.powerState !== 'sleeping') ?? adapters[0] ?? null;
+  }, [adapters, selectedId]);
   const gpuSeries = useMemo(() => windowSamples.map((s) => s.gpu), [windowSamples]);
   const gpuTempSeries = useMemo(() => windowSamples.map((s) => s.gpuTemp), [windowSamples]);
 
@@ -40,7 +49,19 @@ export function GraphicsPage() {
           <h2 className="text-lg font-semibold text-ink">Graphics</h2>
           <p className="text-xs text-ink-muted">{snapshot?.gpu ? snapshot.gpu.adapters.map((a) => a.name).join(', ') : 'No GPU reported by the agent'}</p>
         </div>
-        <SegmentedControl value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+        <div className="flex flex-wrap items-center gap-2">
+          {adapters.length > 1 && gpu && (
+            <SegmentedControl
+              value={gpu.id}
+              onChange={setSelectedId}
+              options={adapters.map((a) => ({
+                value: a.id,
+                label: a.dedicated ? 'dGPU' : 'iGPU',
+              }))}
+            />
+          )}
+          <SegmentedControl value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+        </div>
       </div>
 
       {!snapshot?.gpu && (
@@ -75,38 +96,60 @@ export function GraphicsPage() {
                   <div key={adapter.id} className="rounded-control border border-line bg-inset p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-sm font-medium text-ink">{adapter.name}</p>
+                        <p className="text-sm font-medium text-ink">
+                          {adapter.name}{' '}
+                          <span className="ml-1 text-[10px] font-normal text-ink-faint">
+                            ({adapter.dedicated ? 'Dedicated' : 'Integrated'})
+                          </span>
+                        </p>
                         <p className="text-[11px] text-ink-muted">
                           {adapter.vendor ?? 'Vendor unknown'} · {adapter.driverVersion ?? 'Driver unknown'}
-                          {adapter.pstate ? ` · ${adapter.pstate}` : adapter.powerState ? ` · ${adapter.powerState}` : ''}
+                          {adapter.pstate
+                            ? ` · ${adapter.pstate}`
+                            : adapter.powerState === 'sleeping'
+                              ? ' · Sleeping'
+                              : adapter.powerState
+                                ? ` · ${adapter.powerState}`
+                                : ''}
                         </p>
                       </div>
                       <div className="text-right text-[11px] text-ink-muted">
                         <p className="tnum">
-                          {percent(adapter.utilizationPercent, 0)} SM util
+                          {adapter.powerState === 'sleeping'
+                            ? 'Power-saving D3 state'
+                            : `${percent(adapter.utilizationPercent, 0)} util`}
                           {adapter.utilization3dPercent != null ? ` · 3D ${percent(adapter.utilization3dPercent, 1)}` : ''}
                           {adapter.powerDrawWatts != null ? ` · ${adapter.powerDrawWatts.toFixed(1)} W` : ''}
                         </p>
                         <p className="tnum">
-                          {celsius(adapter.temperatureC)}
+                          {adapter.powerState === 'sleeping' ? 'Idle to avoid wake' : celsius(adapter.temperatureC)}
                           {adapter.memoryClockMhz != null ? ` · mem ${megahertz(adapter.memoryClockMhz)}` : ''}
                         </p>
                       </div>
                     </div>
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-canvas">
-                      <div className="h-full rounded-full bg-series-2" style={{ width: `${vramPct ?? 0}%` }} />
-                    </div>
-                    <div className="mt-1 flex flex-wrap justify-between gap-2 text-[10px] text-ink-faint tnum">
-                      <span>
-                        {bytes(adapter.memoryUsedBytes)} dedicated used
-                        {adapter.sharedMemoryUsedBytes != null ? ` · ${bytes(adapter.sharedMemoryUsedBytes)} shared` : ''}
-                      </span>
-                      <span>
-                        {adapter.videoDecodePercent != null ? `Dec ${percent(adapter.videoDecodePercent, 0)} · ` : ''}
-                        {adapter.videoEncodePercent != null ? `Enc ${percent(adapter.videoEncodePercent, 0)} · ` : ''}
-                        {bytes(adapter.memoryTotalBytes)} total
-                      </span>
-                    </div>
+                    {adapter.powerState === 'sleeping' ? (
+                      <p className="mt-2 text-[11px] text-ink-faint">
+                        Dedicated GPU is sleeping; telemetry polling paused to preserve battery life
+                        {adapter.memoryTotalBytes ? ` · ${bytes(adapter.memoryTotalBytes)} VRAM installed` : ''}.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-canvas">
+                          <div className="h-full rounded-full bg-series-2" style={{ width: `${vramPct ?? 0}%` }} />
+                        </div>
+                        <div className="mt-1 flex flex-wrap justify-between gap-2 text-[10px] text-ink-faint tnum">
+                          <span>
+                            {bytes(adapter.memoryUsedBytes)} dedicated used
+                            {adapter.sharedMemoryUsedBytes != null ? ` · ${bytes(adapter.sharedMemoryUsedBytes)} shared` : ''}
+                          </span>
+                          <span>
+                            {adapter.videoDecodePercent != null ? `Dec ${percent(adapter.videoDecodePercent, 0)} · ` : ''}
+                            {adapter.videoEncodePercent != null ? `Enc ${percent(adapter.videoEncodePercent, 0)} · ` : ''}
+                            {bytes(adapter.memoryTotalBytes)} total
+                          </span>
+                        </div>
+                      </>
+                    )}
                     {gpuProcs.length > 0 && (
                       <div className="mt-3 border-t border-line pt-2">
                         <p className="mb-1 text-[10px] font-medium text-ink-muted">Active GPU processes</p>

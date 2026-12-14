@@ -330,6 +330,8 @@ class StorageCollector(BaseCollector[StorageTelemetry]):
 
             temp_c = self._smart_temps.get(did)
             if temp_c is None:
+                temp_c = storage_temps_by_hw.get(f"PhysicalDrive{did}")
+            if temp_c is None:
                 for hw_name, tval in storage_temps_by_hw.items():
                     if model.lower() in hw_name.lower() or hw_name.lower() in model.lower():
                         temp_c = tval

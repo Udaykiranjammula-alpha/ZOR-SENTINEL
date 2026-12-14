@@ -12,13 +12,15 @@ param(
 $ErrorActionPreference = "Stop"
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $BackendDir = Join-Path $ProjectRoot "backend"
+$PortablePython = Join-Path $ProjectRoot "runtime\python\python.exe"
 $VenvPython = Join-Path $BackendDir ".venv\Scripts\python.exe"
+$PythonExe = if (Test-Path $PortablePython) { $PortablePython } else { $VenvPython }
 $DataDir = Join-Path $ProjectRoot "data"
 $LogsDir = Join-Path $DataDir "logs"
 $PidFile = Join-Path $DataDir "zor_sentinel.pid"
 
-if (-not (Test-Path $VenvPython)) {
-    throw "Virtual environment missing at $VenvPython. Run scripts\setup.ps1 first."
+if (-not (Test-Path $PythonExe)) {
+    throw "Python runtime missing (checked $PortablePython and $VenvPython). Run SETUP-ZOR.ps1 first."
 }
 
 New-Item -ItemType Directory -Force -Path $DataDir, $LogsDir | Out-Null
@@ -52,14 +54,14 @@ $env:ZOR_PORT = "$Port"
 if ($Foreground) {
     Write-Host "Starting ZOR Sentinel backend in foreground on http://${BindHost}:${Port}..." -ForegroundColor Cyan
     Set-Location $BackendDir
-    & $VenvPython -m uvicorn app.main:app --host $BindHost --port $Port --no-server-header
+    & $PythonExe -m uvicorn app.main:app --host $BindHost --port $Port --no-server-header
     exit $LASTEXITCODE
 }
 
 $stdoutLog = Join-Path $LogsDir "backend.stdout.log"
 $stderrLog = Join-Path $LogsDir "backend.stderr.log"
 
-$proc = Start-Process -FilePath $VenvPython `
+$proc = Start-Process -FilePath $PythonExe `
     -ArgumentList @("-m", "uvicorn", "app.main:app", "--host", $BindHost, "--port", "$Port", "--no-server-header") `
     -WorkingDirectory $BackendDir `
     -RedirectStandardOutput $stdoutLog `

@@ -17,6 +17,10 @@ _MEMORY_TYPE_MAP = {
     21: "DDR2",
     24: "DDR3",
     26: "DDR4",
+    27: "LPDDR",
+    28: "LPDDR2",
+    29: "LPDDR3",
+    30: "LPDDR4",
     34: "DDR5",
     35: "LPDDR5",
 }
@@ -24,6 +28,8 @@ _MEMORY_TYPE_MAP = {
 _FORM_FACTOR_MAP = {
     8: "DIMM",
     12: "SODIMM",
+    13: "SRIMM",
+    16: "Soldered",
 }
 
 
@@ -74,16 +80,21 @@ class MemoryCollector(BaseCollector[MemoryTelemetry]):
                     cfg_speeds.append(cfg)
                 ff_code = int(row["FormFactor"]) if row.get("FormFactor") is not None else None
                 mt_code = int(row["SMBIOSMemoryType"]) if row.get("SMBIOSMemoryType") is not None else None
+                slot_name = str(row["DeviceLocator"]).strip() if row.get("DeviceLocator") else None
+                mem_type = _MEMORY_TYPE_MAP.get(mt_code) if mt_code is not None else None
+                form_factor = _FORM_FACTOR_MAP.get(ff_code) if ff_code is not None else None
+                if not form_factor and mem_type and mem_type.startswith("LPDDR"):
+                    form_factor = "Soldered"
                 modules.append(
                     MemoryModule(
-                        slot=str(row["DeviceLocator"]).strip() if row.get("DeviceLocator") else None,
+                        slot=slot_name,
                         manufacturer=str(row["Manufacturer"]).strip() if row.get("Manufacturer") else None,
                         part_number=str(row["PartNumber"]).strip() if row.get("PartNumber") else None,
                         capacity_bytes=cap,
                         rated_speed_mts=rated,
                         configured_speed_mts=cfg,
-                        form_factor=_FORM_FACTOR_MAP.get(ff_code) if ff_code is not None else None,
-                        memory_type=_MEMORY_TYPE_MAP.get(mt_code) if mt_code is not None else None,
+                        form_factor=form_factor,
+                        memory_type=mem_type,
                     )
                 )
             self._modules = modules

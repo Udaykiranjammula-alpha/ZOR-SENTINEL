@@ -7,6 +7,8 @@ $ErrorActionPreference = "Stop"
 
 $Root = $PSScriptRoot
 $FrontendDir = Join-Path $Root "frontend"
+$DistIndex = Join-Path $FrontendDir "dist\index.html"
+$PortablePython = Join-Path $Root "runtime\python\python.exe"
 $DataDir = Join-Path $Root "data"
 $LogDir = Join-Path $DataDir "logs"
 
@@ -21,38 +23,47 @@ function Write-Section([string]$Title) {
 Write-Section "Checking Prerequisites"
 
 $nodeCmd = Get-Command node -ErrorAction SilentlyContinue
-if (-not $nodeCmd) {
-    throw "Node.js is required for building the ZOR Sentinel frontend. Install Node.js 20+ and retry."
-}
 $npmCmd = Get-Command npm -ErrorAction SilentlyContinue
-if (-not $npmCmd) {
-    throw "npm is required alongside Node.js. Reinstall Node.js and retry."
-}
-Write-Host ("Node.js: {0}" -f (& node --version).Trim())
-Write-Host ("npm:     {0}" -f (& npm --version).Trim())
+$HasPrebuiltFrontend = Test-Path $DistIndex
 
-Write-Section "Setting Up Backend & Hardware Providers"
-& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\setup.ps1")
-if ($LASTEXITCODE -ne 0) {
-    throw "Backend setup failed with exit code $LASTEXITCODE."
+if ($nodeCmd -and $npmCmd) {
+    Write-Host ("Node.js: {0}" -f (& node --version).Trim())
+    Write-Host ("npm:     {0}" -f (& npm --version).Trim())
+} elseif ($HasPrebuiltFrontend -or $SkipFrontendBuild) {
+    Write-Host "[OK] Node.js not required; using pre-built unified frontend bundle at $DistIndex" -ForegroundColor Green
+} else {
+    throw "Node.js and npm are required when frontend\dist\index.html has not been pre-built. Install Node.js 20+ or use a portable build."
 }
 
-Write-Section "Installing & Building Frontend"
-Push-Location $FrontendDir
-try {
-    & npm install --no-audit --no-fund
+if (Test-Path $PortablePython) {
+    Write-Section "Verifying Portable Python Runtime"
+    Write-Host "[OK] Embedded portable Python runtime ready: $PortablePython" -ForegroundColor Green
+} else {
+    Write-Section "Setting Up Backend & Hardware Providers"
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Root "scripts\setup.ps1")
     if ($LASTEXITCODE -ne 0) {
-        throw "Frontend dependency installation failed (npm install exit $LASTEXITCODE)."
+        throw "Backend setup failed with exit code $LASTEXITCODE."
     }
+}
 
-    if (-not $SkipFrontendBuild) {
-        & npm run build
+if ($nodeCmd -and $npmCmd -and (Test-Path (Join-Path $FrontendDir "package.json"))) {
+    Write-Section "Installing & Building Frontend"
+    Push-Location $FrontendDir
+    try {
+        & npm install --no-audit --no-fund
         if ($LASTEXITCODE -ne 0) {
-            throw "Frontend production build failed (npm run build exit $LASTEXITCODE)."
+            throw "Frontend dependency installation failed (npm install exit $LASTEXITCODE)."
         }
+
+        if (-not $SkipFrontendBuild) {
+            & npm run build
+            if ($LASTEXITCODE -ne 0) {
+                throw "Frontend production build failed (npm run build exit $LASTEXITCODE)."
+            }
+        }
+    } finally {
+        Pop-Location
     }
-} finally {
-    Pop-Location
 }
 
 $IndexHtml = Join-Path $FrontendDir "dist\index.html"

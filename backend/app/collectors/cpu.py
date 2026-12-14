@@ -110,7 +110,7 @@ class CpuCollector(BaseCollector[CpuTelemetry]):
         if total_freq is not None and perf_pct is not None and perf_pct > 0 and self._max_clock_mhz:
             # Windows Task Manager computes speed as Base/Max * (% of Max Frequency / 100)
             # Only apply if % of Maximum Frequency is plausible (5%..250%)
-            if 5.0 <= perf_pct <= 250.0:
+            if 5.0 <= perf_pct <= 500.0:
                 effective = round(self._max_clock_mhz * (perf_pct / 100.0), 1)
                 total_freq = effective
 
@@ -120,10 +120,11 @@ class CpuCollector(BaseCollector[CpuTelemetry]):
             core_freqs: List[Optional[float]] = []
             any_found = False
             for idx in range(logical):
-                key = f"0,{idx}"
-                fval = freq_map.get(key)
-                pval = perf_map.get(key)
-                if fval is not None and pval is not None and self._max_clock_mhz and 5.0 <= pval <= 250.0:
+                grp_key = f"{idx // 64},{idx % 64}"
+                alt_key = str(idx)
+                fval = freq_map.get(grp_key) if grp_key in freq_map else freq_map.get(alt_key)
+                pval = perf_map.get(grp_key) if grp_key in perf_map else perf_map.get(alt_key)
+                if fval is not None and pval is not None and self._max_clock_mhz and 5.0 <= pval <= 500.0:
                     core_freqs.append(round(self._max_clock_mhz * (pval / 100.0), 1))
                     any_found = True
                 elif fval is not None and fval > 0:

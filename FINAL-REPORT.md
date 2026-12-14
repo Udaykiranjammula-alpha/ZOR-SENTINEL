@@ -15,6 +15,7 @@
   - [SETUP-ZOR.ps1](file:///F:/app/ZOR-SENTINEL/SETUP-ZOR.ps1) checks prerequisites, installs backend/frontend dependencies on `F:`, compiles `ZorSensorBridge.exe` and native tray companion `ZorTray.exe` ([ZorTray.cs](file:///F:/app/ZOR-SENTINEL/scripts/tray/ZorTray.cs)), initializes SQLite WAL, probes hardware, and builds `frontend/dist`.
   - [START-ZOR.ps1](file:///F:/app/ZOR-SENTINEL/START-ZOR.ps1) prevents duplicate backend/Vite/tray instances, waits for `/api/v1/health` `collectors_ready: true` and SPA `200 OK`, logs to `F:\app\ZOR-SENTINEL\data\logs\`, and supports browser (`ZOR-Sentinel.cmd`), frameless desktop + tray (`-App` / [ZOR-Sentinel-Desktop.cmd](file:///F:/app/ZOR-SENTINEL/ZOR-Sentinel-Desktop.cmd)), or `-Dev` mode.
   - [STOP-ZOR.ps1](file:///F:/app/ZOR-SENTINEL/STOP-ZOR.ps1) gracefully terminates only ZOR Sentinel-owned backend (`app.main:app`), `ZorSensorBridge.exe`, `ZorTray.exe`, and tracked dev Vite processes (`0` orphaned processes verified).
+- **Standalone Cross-Laptop Portable Packager (`scripts/build_portable.ps1`):** Downloads official Windows embeddable Python `3.12.5`, installs pinned wheels + `pywin32` DLLs into `runtime\python`, bundles compiled `frontend/dist`, `ZorSensorBridge.exe`, and portable auto-root-detecting `ZorTray.exe`, and outputs `dist\ZOR-Sentinel-Portable\` + `dist\ZOR-Sentinel-Portable-win64.zip` (`37.2 MB`) for copying to any Windows 10/11 x64 laptop without pre-installed Python or Node.js.
 - **Tauri v2 Packaging Skeleton (`src-tauri/`):** Added [Cargo.toml](file:///F:/app/ZOR-SENTINEL/src-tauri/Cargo.toml), [tauri.conf.json](file:///F:/app/ZOR-SENTINEL/src-tauri/tauri.conf.json), [main.rs](file:///F:/app/ZOR-SENTINEL/src-tauri/src/main.rs) (system tray, minimize-to-tray, backend child lifecycle), and multi-resolution `.ico`/PNG shield icons ([src-tauri/icons](file:///F:/app/ZOR-SENTINEL/src-tauri/icons/icon.ico)).
 
 ---
@@ -101,17 +102,20 @@ Measured on unified production build (`START-ZOR.ps1 -NoBrowser`, isolated scrat
   - **Storage (Micron NVMe `F:`):** Write throughput rose from `123,867 B/s` (`123.9 KB/s`) baseline to peak `1,203,434,275 B/s` (~`1.12 GiB/s`) during controlled buffered `fsync` writes.
   - **Battery:** ZOR Sentinel (`100.0%`, `ac_connected: true`) matched Windows `Win32_Battery` (`Name: A32-K55`, `EstimatedChargeRemaining: 100`, `BatteryStatus: 2`, `DesignVoltage: 12543 mV`).
 
+  - Multi-laptop portability: Win32 `dxgi.dll` + Registry 64-bit VRAM & WDDM `AdapterLuid` matching for Intel/AMD/NVIDIA single & hybrid Optimus GPUs without waking D3cold dGPUs ([win32_native.py](file:///F:/app/ZOR-SENTINEL/backend/app/core/win32_native.py), [gpu.py](file:///F:/app/ZOR-SENTINEL/backend/app/collectors/gpu.py)), LHM AMD/Intel GPU sensor hints, `iGPU | dGPU` selector & sleeping dGPU handling in [GraphicsPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/GraphicsPage.tsx)/[OverviewPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/OverviewPage.tsx), Core Ultra/U-series CPU boost ratios up to `500%` ([cpu.py](file:///F:/app/ZOR-SENTINEL/backend/app/collectors/cpu.py)), LPDDR4/LPDDR5 memory types ([memory.py](file:///F:/app/ZOR-SENTINEL/backend/app/collectors/memory.py)), dual-battery aggregation + WMI `BatteryCycleCount` fallback ([battery.py](file:///F:/app/ZOR-SENTINEL/backend/app/collectors/battery.py)), HVCI Ring0 diagnostics note ([thermals.py](file:///F:/app/ZOR-SENTINEL/backend/app/collectors/thermals.py)), optical unready drive filtering ([StoragePage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/StoragePage.tsx)), and space-safe auto-root discovery in [ZorTray.cs](file:///F:/app/ZOR-SENTINEL/scripts/tray/ZorTray.cs)/[START-ZOR.ps1](file:///F:/app/ZOR-SENTINEL/START-ZOR.ps1)/[STOP-ZOR.ps1](file:///F:/app/ZOR-SENTINEL/STOP-ZOR.ps1).
+
 ---
 
 ## 7. Automated Test Verification Summary (Post-Final-Edit)
 
-- **Backend (`scripts\test.ps1 -LiveHardware`):** `19 passed` (`5.78s`, 1 pytest deprecation warning on starlette/httpx).
+- **Backend (`scripts\test.ps1 -LiveHardware`):** `22 passed` (`6.39s`, 1 pytest deprecation warning on starlette/httpx).
 - **Frontend TypeScript (`npm run typecheck`):** `0` errors.
 - **Frontend ESLint (`npm run lint`):** `0` errors, `0` warnings (`--max-warnings 0`).
-- **Frontend Unit Tests (`npm test`):** `24 passed` across `4` test files (`863ms`).
-- **Frontend Production Build (`npm run build`):** Built cleanly in `7.84s` (`dist/index.html` `1.40 kB`, CSS `21.11 kB`, ECharts `534.75 kB`, app `1,243.04 kB`).
-- **Playwright E2E Suite (`npm run test:e2e`):** `2 passed` (`4.3s`).
-- **Live Full-Stack Verification (`START-ZOR.ps1 -NoBrowser` + Chromium Playwright across all 15 routes):** Zero page errors, zero console errors (`unauthConsoleErrorsCount: 0`), zero mobile overflow (`390px`), live PID termination verified, CSV export (`200 OK`), remote dry-run verified, SQLite settings persistence across backend restart, clean disconnect/reconnect recovery, and clean `STOP-ZOR.ps1` teardown.
+- **Frontend Unit Tests (`npm test`):** `25 passed` across `4` test files (`921ms`).
+- **Frontend Production Build (`npm run build`):** Built cleanly in `8.42s` (`dist/index.html` `1.40 kB`, CSS `21.16 kB`, ECharts `534.75 kB`, app `1,244.28 kB`).
+- **Playwright E2E Suite (`npm run test:e2e`):** `2 passed` (`4.4s`).
+- **Standalone Portable Smoke Test (`ZOR-Sentinel-Portable` copied to space-containing path `build\ZOR Portable Test`):** Embedded `runtime\python\python.exe` booted (`200 OK` SPA, `collectors_ready: true`, clean uninitialized auth, clean `STOP-ZOR.ps1` teardown with `0` leaked processes).
+- **Live Full-Stack Verification (`START-ZOR.ps1 -App -NoBrowser` + Chromium Playwright across all 15 routes):** Native tray started (`TRAY_COUNT_STARTED=1`), zero page errors, zero console errors (`unauthConsoleErrorsCount: 0`), zero mobile overflow (`390px`), live PID termination verified, CSV export (`200 OK`), remote dry-run verified, SQLite settings persistence across backend restart, clean disconnect/reconnect recovery, and clean `STOP-ZOR.ps1` teardown.
 
 ---
 

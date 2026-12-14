@@ -7,6 +7,7 @@ from ctypes import wintypes
 from dataclasses import dataclass
 import struct
 from typing import Any, Dict, List, Optional
+import winreg
 
 
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -905,3 +906,142 @@ def get_wlan_interface_metrics() -> Dict[str, Dict[str, Any]]:
     except Exception:
         pass
     return result
+
+
+@dataclass
+class DxgiAdapterInfo:
+    description: str
+    vendor_id: int
+    device_id: int
+    dedicated_video_memory: int
+    dedicated_system_memory: int
+    shared_system_memory: int
+    luid: str
+    is_software: bool
+
+
+class _LUID(ctypes.Structure):
+    _fields_ = [
+        ("LowPart", wintypes.DWORD),
+        ("HighPart", wintypes.LONG),
+    ]
+
+
+class _DXGI_ADAPTER_DESC1(ctypes.Structure):
+    _fields_ = [
+        ("Description", wintypes.WCHAR * 128),
+        ("VendorId", wintypes.UINT),
+        ("DeviceId", wintypes.UINT),
+        ("SubSysId", wintypes.UINT),
+        ("Revision", wintypes.UINT),
+        ("DedicatedVideoMemory", ctypes.c_size_t),
+        ("DedicatedSystemMemory", ctypes.c_size_t),
+        ("SharedSystemMemory", ctypes.c_size_t),
+        ("AdapterLuid", _LUID),
+        ("Flags", wintypes.UINT),
+    ]
+
+
+def get_dxgi_adapters() -> List[DxgiAdapterInfo]:
+    """Enumerate WDDM graphics adapters via dxgi.dll to obtain exact AdapterLuid and 64-bit VRAM."""
+    out: List[DxgiAdapterInfo] = []
+    factory = ctypes.c_void_p()
+    try:
+        dxgi = ctypes.WinDLL("dxgi")
+        # IID_IDXGIFactory1: {770aae78-f26f-4dba-a829-253c83d1b387}
+        iid_factory1 = GUID(
+            0x770AAE78,
+            0xF26F,
+            0x4DBA,
+            (ctypes.c_ubyte * 8)(0xA8, 0x29, 0x25, 0x3C, 0x83, 0xD1, 0xB3, 0x87),
+        )
+        dxgi.CreateDXGIFactory1.argtypes = [ctypes.POINTER(GUID), ctypes.POINTER(ctypes.c_void_p)]
+        dxgi.CreateDXGIFactory1.restype = ctypes.c_long
+        if dxgi.CreateDXGIFactory1(ctypes.byref(iid_factory1), ctypes.byref(factory)) != 0 or not factory:
+            return out
+
+        vtbl = ctypes.cast(ctypes.cast(factory, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+        release_fn = ctypes.WINFUNCTYPE(wintypes.ULONG, ctypes.c_void_p)(vtbl[2])
+        enum_adapters1 = ctypes.WINFUNCTYPE(
+            ctypes.c_long, ctypes.c_void_p, wintypes.UINT, ctypes.POINTER(ctypes.c_void_p)
+        )(vtbl[12])
+
+        try:
+            idx = 0
+            while idx < 16:
+                adapter = ctypes.c_void_p()
+                hr = enum_adapters1(factory, idx, ctypes.byref(adapter))
+                idx += 1
+                if hr != 0 or not adapter:
+                    break
+                avtbl = ctypes.cast(
+                    ctypes.cast(adapter, ctypes.POINTER(ctypes.c_void_p))[0],
+                    ctypes.POINTER(ctypes.c_void_p),
+                )
+                arelease = ctypes.WINFUNCTYPE(wintypes.ULONG, ctypes.c_void_p)(avtbl[2])
+                get_desc1 = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(_DXGI_ADAPTER_DESC1))(avtbl[10])
+                try:
+                    desc = _DXGI_ADAPTER_DESC1()
+                    if get_desc1(adapter, ctypes.byref(desc)) == 0:
+                        is_sw = bool(desc.Flags & 2)  # DXGI_ADAPTER_FLAG_SOFTWARE
+                        luid_str = f"0x{desc.AdapterLuid.HighPart & 0xFFFFFFFF:08x}_0x{desc.AdapterLuid.LowPart:08x}"
+                        out.append(
+                            DxgiAdapterInfo(
+                                description=str(desc.Description).strip(),
+                                vendor_id=int(desc.VendorId),
+                                device_id=int(desc.DeviceId),
+                                dedicated_video_memory=int(desc.DedicatedVideoMemory),
+                                dedicated_system_memory=int(desc.DedicatedSystemMemory),
+                                shared_system_memory=int(desc.SharedSystemMemory),
+                                luid=luid_str.lower(),
+                                is_software=is_sw,
+                            )
+                        )
+                finally:
+                    arelease(adapter)
+        finally:
+            release_fn(factory)
+    except Exception:
+        pass
+    return out
+
+
+def get_video_memory_registry_map() -> Dict[str, int]:
+    """Read 64-bit HardwareInformation.qwMemorySize by display adapter description without waking GPUs."""
+    out: Dict[str, int] = {}
+    class_path = r"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, class_path) as root_key:
+            sub_idx = 0
+            while True:
+                try:
+                    sub_name = winreg.EnumKey(root_key, sub_idx)
+                    sub_idx += 1
+                except OSError:
+                    break
+                if not sub_name.isdigit():
+                    continue
+                try:
+                    with winreg.OpenKey(root_key, sub_name) as sub_key:
+                        desc, _ = winreg.QueryValueEx(sub_key, "DriverDesc")
+                        qw_mem = None
+                        for val_name in ("HardwareInformation.qwMemorySize", "HardwareInformation.MemorySize"):
+                            try:
+                                raw, _ = winreg.QueryValueEx(sub_key, val_name)
+                                if isinstance(raw, (bytes, bytearray)) and len(raw) >= 4:
+                                    val_int = int.from_bytes(raw[:8].ljust(8, b"\x00"), "little", signed=False)
+                                    if val_int > 0:
+                                        qw_mem = val_int
+                                        break
+                                elif isinstance(raw, int) and raw > 0:
+                                    qw_mem = int(raw)
+                                    break
+                            except FileNotFoundError:
+                                continue
+                        if desc and qw_mem and qw_mem > 0:
+                            out[str(desc).strip().lower()] = qw_mem
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return out

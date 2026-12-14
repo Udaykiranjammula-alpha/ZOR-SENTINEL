@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from collections import deque
 from typing import Deque, List, Optional
 
@@ -33,6 +34,21 @@ class BatteryCollector(BaseCollector[BatteryTelemetry]):
     def __init__(self, sample_interval_ms: int = 5000) -> None:
         super().__init__(sample_interval_ms=sample_interval_ms, timeout_seconds=4.0)
         self._recent_events: Deque[BatteryEventItem] = deque(maxlen=240)
+        self._wmi_cycle_cache: Optional[int] = None
+        self._wmi_cycle_last_poll: float = 0.0
+
+    def _read_wmi_cycle_count(self) -> Optional[int]:
+        now = time.monotonic()
+        if (now - self._wmi_cycle_last_poll) < 60.0 and self._wmi_cycle_last_poll > 0.0:
+            return self._wmi_cycle_cache
+        self._wmi_cycle_last_poll = now
+        try:
+            rows = query_wmi("root\\wmi", "SELECT CycleCount FROM BatteryCycleCount", ["CycleCount"])
+            total = sum(int(r["CycleCount"]) for r in rows if r.get("CycleCount") is not None and int(r["CycleCount"]) > 0)
+            self._wmi_cycle_cache = total if total > 0 else None
+        except Exception:
+            self._wmi_cycle_cache = None
+        return self._wmi_cycle_cache
 
     def get_recent_events(self) -> List[BatteryEventItem]:
         return list(self._recent_events)
@@ -65,21 +81,23 @@ class BatteryCollector(BaseCollector[BatteryTelemetry]):
                 )
 
         if ioctl_samples:
-            b = ioctl_samples[0]
-            flags = b.power_state_flags
-            ac_connected = bool(flags & BATTERY_POWER_ON_LINE)
-            is_charging = bool(flags & BATTERY_CHARGING)
-            is_discharging = bool(flags & BATTERY_DISCHARGING)
-            is_critical = bool(flags & BATTERY_CRITICAL)
+            flags_all = [b.power_state_flags for b in ioctl_samples]
+            ac_connected = any(f & BATTERY_POWER_ON_LINE for f in flags_all)
+            is_charging = any(f & BATTERY_CHARGING for f in flags_all)
+            is_discharging = any(f & BATTERY_DISCHARGING for f in flags_all)
+            is_critical = any(f & BATTERY_CRITICAL for f in flags_all) and not ac_connected
+
+            design_caps = [b.design_capacity_mwh for b in ioctl_samples if b.design_capacity_mwh is not None]
+            full_caps = [b.full_charge_capacity_mwh for b in ioctl_samples if b.full_charge_capacity_mwh is not None]
+            rem_caps = [b.remaining_capacity_mwh for b in ioctl_samples if b.remaining_capacity_mwh is not None]
+            design_total = sum(design_caps) if design_caps else None
+            full_total = sum(full_caps) if full_caps else None
+            rem_total = sum(rem_caps) if rem_caps else None
 
             charge_pct: Optional[float] = None
             charge_src: Optional[str] = None
-            if (
-                b.remaining_capacity_mwh is not None
-                and b.full_charge_capacity_mwh is not None
-                and b.full_charge_capacity_mwh > 0
-            ):
-                charge_pct = round(min(100.0, max(0.0, b.remaining_capacity_mwh / b.full_charge_capacity_mwh * 100.0)), 1)
+            if rem_total is not None and full_total is not None and full_total > 0:
+                charge_pct = round(min(100.0, max(0.0, rem_total / full_total * 100.0)), 1)
                 charge_src = "measured"
             elif ps_bat is not None:
                 charge_pct = round(float(ps_bat.percent), 1)
@@ -99,37 +117,49 @@ class BatteryCollector(BaseCollector[BatteryTelemetry]):
             # Distinguish valid OS/ACPI runtime estimate from AC/magic sentinel
             est_sec: Optional[int] = None
             if not ac_connected:
-                if b.estimated_time_seconds is not None and 0 < b.estimated_time_seconds < 604800:
-                    est_sec = int(b.estimated_time_seconds)
+                valid_est = [
+                    int(b.estimated_time_seconds)
+                    for b in ioctl_samples
+                    if b.estimated_time_seconds is not None and 0 < b.estimated_time_seconds < 604800
+                ]
+                if valid_est:
+                    est_sec = sum(valid_est) if len(ioctl_samples) > 1 else valid_est[0]
                 elif ps_bat is not None and ps_bat.secsleft and 0 < ps_bat.secsleft < _WINDOWS_UNLIMITED_RUNTIME_SENTINEL:
                     est_sec = int(ps_bat.secsleft)
 
             wear_pct: Optional[float] = None
             health_pct: Optional[float] = None
-            if (
-                b.design_capacity_mwh is not None
-                and b.full_charge_capacity_mwh is not None
-                and b.design_capacity_mwh > 0
-            ):
-                health_pct = round(min(100.0, max(0.0, b.full_charge_capacity_mwh / b.design_capacity_mwh * 100.0)), 2)
+            if design_total is not None and full_total is not None and design_total > 0:
+                health_pct = round(min(100.0, max(0.0, full_total / design_total * 100.0)), 2)
                 wear_pct = round(max(0.0, 100.0 - health_pct), 2)
 
+            rates = [b.rate_mw for b in ioctl_samples if b.rate_mw is not None]
             charge_rate_mw: Optional[int] = None
             discharge_rate_mw: Optional[int] = None
-            if b.rate_mw is not None:
-                if b.rate_mw > 0 and is_charging:
-                    charge_rate_mw = int(b.rate_mw)
+            if rates:
+                pos_sum = sum(r for r in rates if r > 0)
+                neg_sum = sum(abs(r) for r in rates if r < 0)
+                if pos_sum > 0 and is_charging:
+                    charge_rate_mw = int(pos_sum)
                     discharge_rate_mw = 0
-                elif b.rate_mw < 0 or is_discharging:
-                    discharge_rate_mw = abs(int(b.rate_mw))
+                elif neg_sum > 0 or is_discharging:
+                    discharge_rate_mw = int(neg_sum if neg_sum > 0 else pos_sum)
                     charge_rate_mw = 0
-                elif b.rate_mw == 0:
+                elif all(r == 0 for r in rates):
                     charge_rate_mw = 0
                     discharge_rate_mw = 0
 
-            # ACPI firmware that does not implement cycle counter reports 0 -> do not present 0 as measured
-            cycle_reported = bool(b.cycle_count is not None and b.cycle_count > 0)
-            cycle_count = int(b.cycle_count) if cycle_reported else None
+            # ACPI firmware that does not implement cycle counter reports 0 -> fallback to WMI BatteryCycleCount or null
+            valid_cycles = [int(b.cycle_count) for b in ioctl_samples if b.cycle_count is not None and b.cycle_count > 0]
+            cycle_count: Optional[int] = sum(valid_cycles) if valid_cycles else self._read_wmi_cycle_count()
+            cycle_reported = cycle_count is not None and cycle_count > 0
+
+            voltages = [b.voltage_mv for b in ioctl_samples if b.voltage_mv is not None]
+            avg_voltage_mv = round(sum(voltages) / len(voltages)) if voltages else None
+            names = [b.device_name for b in ioctl_samples if b.device_name]
+            combined_name = " + ".join(dict.fromkeys(names)) if names else None
+            chems = [b.chemistry for b in ioctl_samples if b.chemistry]
+            combined_chem = "/".join(dict.fromkeys(chems)) if chems else None
 
             telem = BatteryTelemetry(
                 present=True,
@@ -141,18 +171,18 @@ class BatteryCollector(BaseCollector[BatteryTelemetry]):
                 charging_state=charging_state,  # type: ignore[arg-type]
                 estimated_runtime_seconds=est_sec,
                 estimated_runtime_is_estimate=True,
-                design_capacity_mwh=b.design_capacity_mwh,
-                full_charge_capacity_mwh=b.full_charge_capacity_mwh,
-                remaining_capacity_mwh=b.remaining_capacity_mwh,
+                design_capacity_mwh=design_total,
+                full_charge_capacity_mwh=full_total,
+                remaining_capacity_mwh=rem_total,
                 wear_percent=wear_pct,
                 health_percent=health_pct,
                 cycle_count=cycle_count,
                 cycle_count_reported=cycle_reported,
-                voltage_mv=b.voltage_mv,
+                voltage_mv=avg_voltage_mv,
                 charge_rate_mw=charge_rate_mw,
                 discharge_rate_mw=discharge_rate_mw,
-                chemistry=b.chemistry,
-                battery_name=b.device_name,
+                chemistry=combined_chem,
+                battery_name=combined_name,
             )
         else:
             # Fallback to psutil only

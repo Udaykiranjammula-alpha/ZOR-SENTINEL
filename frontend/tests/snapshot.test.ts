@@ -222,4 +222,40 @@ describe('normalizeSnapshot', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('normalizes hybrid dual-GPU (sleeping dGPU + active iGPU) and unready optical volumes cleanly', () => {
+    const hybrid = normalizeSnapshot({
+      timestamp_utc: '2026-12-14T09:00:00.000Z',
+      gpus: [
+        {
+          id: 'nvidia:wmi:0',
+          name: 'NVIDIA GeForce RTX 4060 Laptop GPU',
+          vendor: 'nvidia',
+          gpu_type: 'dedicated',
+          power_state: 'sleeping',
+          vram_total_bytes: 8589934592,
+        },
+        {
+          id: 'intel:1',
+          name: 'Intel(R) Iris(R) Xe Graphics',
+          vendor: 'intel',
+          gpu_type: 'integrated',
+          power_state: 'active',
+          utilization_gpu_percent: 12.4,
+          shared_memory_used_bytes: 400_000_000,
+        },
+      ],
+      storage: {
+        volumes: [
+          { id: 'C:', drive_letter: 'C:', drive_type: 'fixed', total_bytes: 512_000_000_000, available_bytes: 200_000_000_000 },
+          { id: 'D:', drive_letter: 'D:', drive_type: 'cdrom', total_bytes: null, available_bytes: null, is_accessible: false },
+        ],
+      },
+    });
+
+    expect(hybrid.gpu?.adapters).toHaveLength(2);
+    expect(hybrid.gpu?.adapters[0]).toMatchObject({ dedicated: true, powerState: 'sleeping', utilizationPercent: null });
+    expect(hybrid.gpu?.adapters[1]).toMatchObject({ dedicated: false, powerState: 'active', utilizationPercent: 12.4 });
+    expect(hybrid.storage[1]).toMatchObject({ id: 'D:', driveType: 'cdrom', totalBytes: null });
+  });
 });

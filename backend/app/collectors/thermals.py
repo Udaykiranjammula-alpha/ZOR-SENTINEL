@@ -66,9 +66,10 @@ class ThermalsCollector(BaseCollector[ThermalsTelemetry]):
         self._lhm_error: Optional[str] = None
         self._observed_bounds: Dict[str, Tuple[float, float]] = {}
 
-        # Cross-collector hints read safely by CPU and Storage collectors
+        # Cross-collector hints read safely by CPU, GPU, and Storage collectors
         self._hints_lock = threading.Lock()
         self._cpu_hints: Dict[str, Any] = {}
+        self._gpu_hints: Dict[str, Dict[str, Any]] = {}
         self._storage_temps: Dict[str, float] = {}
 
     def _stop_bridge(self) -> None:
@@ -211,6 +212,10 @@ class ThermalsCollector(BaseCollector[ThermalsTelemetry]):
         with self._hints_lock:
             return dict(self._cpu_hints)
 
+    def get_gpu_hints(self) -> Dict[str, Dict[str, Any]]:
+        with self._hints_lock:
+            return {k: dict(v) for k, v in self._gpu_hints.items()}
+
     def get_storage_hints(self) -> Dict[str, Any]:
         with self._hints_lock:
             return {"storage_temps": dict(self._storage_temps)}
@@ -220,7 +225,8 @@ class ThermalsCollector(BaseCollector[ThermalsTelemetry]):
         raw_sensors: List[Dict[str, Any]] = lhm_payload.get("sensors", [])
         acpi_temp, acpi_throttled, acpi_reasons = self._read_acpi_thermal_zone()
 
-        # Detect Ring0-blocked CPU sensors when running non-elevated (LHM returns 0.0 for Package/Clock/Tctl)
+        # Detect Ring0-blocked CPU sensors (non-elevated OR Windows 11 Memory Integrity / HVCI blocking kernel driver)
+        cpu_sensors_present = any(s.get("hardware_type") == "Cpu" for s in raw_sensors)
         cpu_pkg_power_raw = next(
             (s.get("value") for s in raw_sensors if s.get("hardware_type") == "Cpu" and s.get("sensor_type") == "Power" and "package" in str(s.get("name", "")).lower()),
             None,
@@ -229,13 +235,14 @@ class ThermalsCollector(BaseCollector[ThermalsTelemetry]):
             (s.get("value") for s in raw_sensors if s.get("hardware_type") == "Cpu" and s.get("sensor_type") == "Temperature"),
             None,
         )
-        cpu_ring0_blocked = (not self._lhm_elevated) and (cpu_pkg_power_raw in (None, 0, 0.0)) and (cpu_tctl_raw in (None, 0, 0.0))
+        cpu_ring0_blocked = cpu_sensors_present and (cpu_pkg_power_raw in (None, 0, 0.0)) and (cpu_tctl_raw in (None, 0, 0.0))
 
         sensors: List[SensorItem] = []
         cpu_pkg_c: Optional[float] = None
         cpu_pkg_w: Optional[float] = None
         gpu_c: Optional[float] = None
         mb_c: Optional[float] = None
+        gpu_hints: Dict[str, Dict[str, Any]] = {}
         storage_temps: Dict[str, float] = {}
         fan_max_rpm: Optional[float] = None
 
@@ -255,10 +262,10 @@ class ThermalsCollector(BaseCollector[ThermalsTelemetry]):
             req_admin = False
             status = "ok"
 
-            # Never emit bogus 0 / fallback VID 1.55V for Ring0-gated CPU sensors when unprivileged
+            # Never emit bogus 0 / fallback VID 1.55V for Ring0-gated CPU sensors when blocked
             if hw_type == "cpu" and cpu_ring0_blocked and category in ("temperature", "power", "clock", "voltage"):
                 val = None
-                req_admin = True
+                req_admin = not self._lhm_elevated
                 status = "unavailable"
             elif val is None:
                 status = "unavailable"
@@ -291,8 +298,25 @@ class ThermalsCollector(BaseCollector[ThermalsTelemetry]):
                         cpu_pkg_c = val
                 elif hw_type == "cpu" and category == "power" and "package" in s_name.lower():
                     cpu_pkg_w = val
-                elif hw_type == "gpu" and category == "temperature" and "core" in s_name.lower():
-                    gpu_c = val if gpu_c is None else max(gpu_c, val)
+                elif hw_type == "gpu":
+                    gh = gpu_hints.setdefault(hw_name.lower(), {"name": hw_name, "hardware_type": hw_type_raw})
+                    s_low = s_name.lower()
+                    if category == "temperature":
+                        if "core" in s_low or "vr" not in s_low and "memory" not in s_low and "hot" not in s_low:
+                            if "core" in s_low or "temperature_c" not in gh:
+                                gh["temperature_c"] = val
+                            gpu_c = val if gpu_c is None else max(gpu_c, val)
+                        elif "hot" in s_low:
+                            gh["hot_spot_c"] = val
+                    elif category == "clock":
+                        if "core" in s_low or "graphics" in s_low:
+                            gh["clock_graphics_mhz"] = val
+                        elif "mem" in s_low:
+                            gh["clock_memory_mhz"] = val
+                    elif category == "power" and ("package" in s_low or "core" in s_low or "total" in s_low or "power_draw_w" not in gh):
+                        gh["power_draw_w"] = val
+                    elif category == "fan":
+                        gh["fan_speed_rpm"] = val
                 elif hw_type == "motherboard" and category == "temperature":
                     mb_c = val if mb_c is None else max(mb_c, val)
                 elif hw_type == "storage" and category == "temperature":
@@ -323,7 +347,7 @@ class ThermalsCollector(BaseCollector[ThermalsTelemetry]):
 
         # Append native non-admin NVMe / storage temperature via IOCTL_STORAGE_QUERY_PROPERTY (Prop 51)
         if not storage_temps:
-            for disk_idx in range(4):
+            for disk_idx in range(8):
                 info = get_physical_disk_temperature_ioctl(disk_idx)
                 if not info:
                     continue
@@ -360,12 +384,16 @@ class ThermalsCollector(BaseCollector[ThermalsTelemetry]):
                 "thermal_throttling": acpi_throttled,
                 "throttle_reasons": acpi_reasons if acpi_throttled is not None else None,
             }
+            self._gpu_hints = gpu_hints
             self._storage_temps = storage_temps
 
         storage_max_c = max(storage_temps.values()) if storage_temps else None
         lhm_note = self._lhm_error
         if not lhm_note and cpu_ring0_blocked:
-            lhm_note = "CPU Ring0/SMU temperature, power, and voltage sensors require elevated privileges; GPU and ACPI sensors remain active."
+            if self._lhm_elevated:
+                lhm_note = "CPU Ring0 sensors unavailable (blocked by Windows Memory Integrity/HVCI or BIOS); GPU, NVMe, and ACPI sensors remain active."
+            else:
+                lhm_note = "CPU Ring0/SMU temperature, power, and voltage sensors require elevated privileges; GPU and ACPI sensors remain active."
 
         any_ok = any(s.status == "ok" for s in sensors)
         any_unavail = any(s.status != "ok" for s in sensors)

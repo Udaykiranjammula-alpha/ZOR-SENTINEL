@@ -82,13 +82,14 @@ function sampleFrom(snapshot: TelemetrySnapshot): HistorySample {
     snapshot.thermal.sensors.find((sensor) => sensor.label.toLowerCase().includes('package'))?.temperatureC ??
     null;
   const gpuTemp =
-    snapshot.thermal.sensors.find((sensor) => sensor.kind === 'gpu')?.temperatureC ??
+    snapshot.thermal.sensors.find((sensor) => sensor.kind === 'gpu' && sensor.temperatureC !== null)?.temperatureC ??
+    snapshot.gpu?.adapters.find((adapter) => adapter.powerState !== 'sleeping' && adapter.temperatureC !== null)?.temperatureC ??
     snapshot.gpu?.adapters[0]?.temperatureC ??
     null;
-  const gpu =
-    snapshot.gpu && snapshot.gpu.adapters.length > 0
-      ? Math.max(...snapshot.gpu.adapters.map((adapter) => adapter.utilizationPercent ?? 0))
-      : null;
+  const gpuUtils = (snapshot.gpu?.adapters ?? [])
+    .map((adapter) => adapter.utilizationPercent)
+    .filter((value): value is number => value !== null);
+  const gpu = gpuUtils.length > 0 ? Math.max(...gpuUtils) : null;
   return {
     t: Date.parse(snapshot.timestamp),
     cpu: snapshot.cpu.usagePercent,

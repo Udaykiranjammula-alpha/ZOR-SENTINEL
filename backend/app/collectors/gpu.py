@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import psutil
 
 from app.collectors.base import BaseCollector
+from app.core.win32_native import DxgiAdapterInfo, get_dxgi_adapters, get_video_memory_registry_map
 from app.core.win32_pdh import get_pdh_manager
 from app.core.win32_wmi import query_wmi
 from app.models.telemetry import GpuProcessItem, GpuTelemetry
@@ -40,17 +41,28 @@ def _classify_vendor(name: str) -> str:
     return "other"
 
 
-def _classify_gpu_type(name: str, vendor: str, has_multiple_gpus: bool) -> str:
+def _classify_gpu_type(name: str, vendor: str, has_multiple_gpus: bool, vram_bytes: Optional[int] = None) -> str:
     lower = name.lower()
     if vendor == "microsoft" or "virtual" in lower or "basic" in lower:
         return "virtual"
     if vendor == "nvidia":
         return "dedicated"
     if vendor == "intel":
-        return "dedicated" if "arc" in lower else "integrated"
-    if vendor == "amd":
-        if "radeon(tm) graphics" in lower or "vega" in lower or "680m" in lower or "780m" in lower or "610m" in lower:
+        # Intel Arc A/B-series discrete laptop/desktop GPUs (note: Arc Graphics in Meteor/Lunar Lake without model code 'a3'/'a5'/'a7'/'b5' is integrated)
+        if re.search(r"\barc\s+[ab]\d{3}", lower):
+            return "dedicated"
+        if "uhd" in lower or "iris" in lower or "hd graphics" in lower or "arc(tm) graphics" in lower or "arc graphics" in lower:
             return "integrated"
+        return "dedicated" if ("arc" in lower and (vram_bytes or 0) >= 3_500_000_000) else "integrated"
+    if vendor == "amd":
+        if any(tok in lower for tok in ("radeon(tm) graphics", "radeon graphics", "610m", "660m", "680m", "740m", "760m", "780m", "840m", "860m", "880m", "890m")):
+            return "integrated"
+        if re.search(r"\bvega\s+(3|6|7|8|9|10|11)\b", lower):
+            return "integrated"
+        if re.search(r"\brx\s+\d", lower) or "pro " in lower or "firepro" in lower or "radeon pro" in lower:
+            return "dedicated"
+        if vram_bytes is not None and vram_bytes >= 3_500_000_000:
+            return "dedicated"
         return "integrated" if has_multiple_gpus else "dedicated"
     return "unknown"
 
@@ -111,13 +123,73 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
     name = "gpu"
     default_source = "nvml+windows_pdh"
 
-    def __init__(self, sample_interval_ms: int = 1000) -> None:
+    def __init__(
+        self,
+        sample_interval_ms: int = 1000,
+        gpu_hint_provider: Optional[Any] = None,
+    ) -> None:
         super().__init__(sample_interval_ms=sample_interval_ms, timeout_seconds=4.0)
+        self._gpu_hint_provider = gpu_hint_provider
         self._wmi_gpus: Optional[List[Dict[str, Any]]] = None
+        self._dxgi_cache: Dict[str, DxgiAdapterInfo] = {}
+        self._reg_vram_cache: Optional[Dict[str, int]] = None
         self._nvml_initialized = False
         self._nvml_driver_version: Optional[str] = None
         self._nvml_unavailable_reason: Optional[str] = None
         self._has_sleeping_gpu = False
+
+    def _get_registry_vram_map(self) -> Dict[str, int]:
+        if self._reg_vram_cache is None:
+            self._reg_vram_cache = get_video_memory_registry_map()
+        return self._reg_vram_cache
+
+    def _refresh_dxgi_if_safe(self, nvidia_sleeping: bool) -> None:
+        # Querying DXGI only when no dGPU is sleeping avoids waking D3cold Optimus GPUs.
+        if nvidia_sleeping:
+            return
+        for item in get_dxgi_adapters():
+            if item.is_software or not item.description:
+                continue
+            self._dxgi_cache[item.description.lower()] = item
+
+    def _match_dxgi(self, name: str) -> Optional[DxgiAdapterInfo]:
+        key = name.lower().strip()
+        if key in self._dxgi_cache:
+            return self._dxgi_cache[key]
+        for desc_key, info in self._dxgi_cache.items():
+            if desc_key in key or key in desc_key:
+                return info
+        return None
+
+    def _resolve_pdh_luid(
+        self,
+        name: str,
+        is_nvidia: bool,
+        wmi_gpus: List[Dict[str, Any]],
+        luid_engines: Dict[str, Dict[str, float]],
+        luid_mem: Dict[str, Dict[str, float]],
+        used_luids: set[str],
+    ) -> Optional[str]:
+        dxgi_info = self._match_dxgi(name)
+        if dxgi_info is not None:
+            return dxgi_info.luid
+
+        candidate_luids = [
+            luid for luid in (set(luid_mem.keys()) | set(luid_engines.keys())) if luid not in used_luids
+        ]
+        if not candidate_luids:
+            return None
+        if len(wmi_gpus) <= 1 or len(candidate_luids) == 1:
+            return max(
+                candidate_luids,
+                key=lambda lid: (luid_mem.get(lid, {}).get("dedicated", 0.0), luid_mem.get(lid, {}).get("shared", 0.0)),
+            )
+        if is_nvidia:
+            # NVML dGPUs typically hold larger dedicated WDDM allocations than iGPUs when active
+            best = max(candidate_luids, key=lambda lid: luid_mem.get(lid, {}).get("dedicated", 0.0))
+            if luid_mem.get(best, {}).get("dedicated", 0.0) > 0:
+                return best
+        return None
 
     @property
     def has_sleeping_gpu(self) -> bool:
@@ -254,6 +326,7 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
         luid_engines: Dict[str, Dict[str, float]],
         luid_mem: Dict[str, Dict[str, float]],
         luid_pid_vram: Dict[Tuple[str, int], int],
+        used_luids: set[str],
         sleeping_override: bool,
     ) -> List[GpuTelemetry]:
         import pynvml
@@ -263,13 +336,6 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
             return gpus
 
         count = pynvml.nvmlDeviceGetCount()
-        # Heuristic: pick PDH LUID with non-zero dedicated memory if only 1 physical GPU exists
-        primary_pdh_luid: Optional[str] = None
-        if len(wmi_gpus) <= 1 and luid_mem:
-            best = max(luid_mem.items(), key=lambda kv: kv[1].get("dedicated", 0.0))
-            if best[1].get("dedicated", 0.0) > 0:
-                primary_pdh_luid = best[0]
-
         proc_name_cache: Dict[int, str] = {}
 
         def _proc_name(pid: int) -> Optional[str]:
@@ -397,6 +463,10 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
                 except Exception:
                     pass
 
+            adapter_pdh_luid = self._resolve_pdh_luid(name, True, wmi_gpus, luid_engines, luid_mem, used_luids)
+            if adapter_pdh_luid:
+                used_luids.add(adapter_pdh_luid)
+
             gpu_procs: List[GpuProcessItem] = []
             seen_pids: set[int] = set()
             for ptype, fn_name in (("graphics", "nvmlDeviceGetGraphicsRunningProcesses"), ("compute", "nvmlDeviceGetComputeRunningProcesses")):
@@ -411,8 +481,8 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
                         seen_pids.add(pid)
                         raw_mem = getattr(p, "usedGpuMemory", None)
                         used_mem = int(raw_mem) if (raw_mem is not None and 0 < raw_mem < 2**60) else None
-                        if used_mem is None and primary_pdh_luid:
-                            used_mem = luid_pid_vram.get((primary_pdh_luid, pid))
+                        if used_mem is None and adapter_pdh_luid:
+                            used_mem = luid_pid_vram.get((adapter_pdh_luid, pid))
                         gpu_procs.append(
                             GpuProcessItem(
                                 pid=pid,
@@ -428,9 +498,9 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
             util_vdec: Optional[float] = None
             util_venc: Optional[float] = None
             shared_used: Optional[int] = None
-            if primary_pdh_luid:
-                eng = luid_engines.get(primary_pdh_luid, {})
-                mem_d = luid_mem.get(primary_pdh_luid, {})
+            if adapter_pdh_luid:
+                eng = luid_engines.get(adapter_pdh_luid, {})
+                mem_d = luid_mem.get(adapter_pdh_luid, {})
                 if eng:
                     util_3d = round(min(100.0, eng.get("3d", 0.0)), 2)
                     util_vdec = round(min(100.0, eng.get("videodecode", 0.0)), 2)
@@ -457,7 +527,7 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
                     pstate=pstate_str,
                     driver_version=self._nvml_driver_version,
                     bus_id=bus_id,
-                    source="nvml+windows_pdh" if primary_pdh_luid else "nvml",
+                    source="nvml+windows_pdh" if adapter_pdh_luid else "nvml",
                     utilization_gpu_percent=util_gpu,
                     utilization_memory_controller_percent=util_mem,
                     utilization_3d_percent=util_3d,
@@ -501,12 +571,24 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
                 nvidia_sleeping = True
 
         self._has_sleeping_gpu = nvidia_sleeping
+        self._refresh_dxgi_if_safe(nvidia_sleeping)
+        reg_vram = self._get_registry_vram_map()
+        gpu_hints = self._gpu_hint_provider() if self._gpu_hint_provider else {}
+        used_luids: set[str] = set()
         results: List[GpuTelemetry] = []
 
         if nvidia_sleeping:
             for i, ng in enumerate(nvidia_wmi):
                 name = str(ng.get("Name", "NVIDIA GPU"))
                 drv = str(ng["DriverVersion"]) if ng.get("DriverVersion") else None
+                dxgi_match = self._match_dxgi(name)
+                if dxgi_match is not None:
+                    used_luids.add(dxgi_match.luid)
+                nv_total = (
+                    dxgi_match.dedicated_video_memory
+                    if (dxgi_match and dxgi_match.dedicated_video_memory > 0)
+                    else reg_vram.get(name.lower()) or (int(ng["AdapterRAM"]) if ng.get("AdapterRAM") else None)
+                )
                 results.append(
                     GpuTelemetry(
                         id=f"nvidia:wmi:{i}",
@@ -517,35 +599,55 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
                         status="sleeping",
                         power_state="sleeping",
                         driver_version=drv,
+                        vram_total_bytes=nv_total,
                         source="win32_pnp_power",
                     )
                 )
         elif self._ensure_nvml():
-            results.extend(self._collect_nvml_gpus(wmi_gpus, luid_engines, luid_mem, luid_pid_vram, sleeping_override=False))
+            results.extend(
+                self._collect_nvml_gpus(
+                    wmi_gpus,
+                    luid_engines,
+                    luid_mem,
+                    luid_pid_vram,
+                    used_luids,
+                    sleeping_override=False,
+                )
+            )
 
-        # Add any non-NVIDIA GPUs (AMD/Intel integrated or discrete) via WMI + PDH without pretending NVML supports them
+        # Add any non-NVIDIA GPUs (AMD/Intel integrated or discrete) via WMI + DXGI + PDH + LHM hints
         nv_names_lower = {g.name.lower() for g in results}
+        proc_name_cache: Dict[int, str] = {}
         next_idx = len(results)
         for wg in wmi_gpus:
             name = str(wg.get("Name", "Unknown GPU"))
             if name.lower() in nv_names_lower:
                 continue
             vendor = _classify_vendor(name)
-            gpu_type = _classify_gpu_type(name, vendor, len(wmi_gpus) > 1)
             drv = str(wg["DriverVersion"]) if wg.get("DriverVersion") else None
-            adapter_ram = int(wg["AdapterRAM"]) if wg.get("AdapterRAM") else None
 
-            # Match PDH LUID heuristically if integrated GPU is the only non-NV GPU with PDH activity
+            dxgi_match = self._match_dxgi(name)
+            adapter_ram = (
+                dxgi_match.dedicated_video_memory
+                if (dxgi_match and dxgi_match.dedicated_video_memory > 0)
+                else reg_vram.get(name.lower()) or (int(wg["AdapterRAM"]) if wg.get("AdapterRAM") else None)
+            )
+            gpu_type = _classify_gpu_type(name, vendor, len(wmi_gpus) > 1, adapter_ram)
+
+            matched_luid = self._resolve_pdh_luid(name, False, wmi_gpus, luid_engines, luid_mem, used_luids)
+            if matched_luid:
+                used_luids.add(matched_luid)
+
             util_gpu: Optional[float] = None
             util_3d: Optional[float] = None
             util_vdec: Optional[float] = None
             util_venc: Optional[float] = None
             shared_used: Optional[int] = None
             vram_used: Optional[int] = None
-            if len(wmi_gpus) == 1 and luid_mem:
-                best_luid = max(luid_mem.items(), key=lambda kv: kv[1].get("dedicated", 0.0) + kv[1].get("shared", 0.0))[0]
-                eng = luid_engines.get(best_luid, {})
-                mem_d = luid_mem.get(best_luid, {})
+            gpu_procs: List[GpuProcessItem] = []
+            if matched_luid:
+                eng = luid_engines.get(matched_luid, {})
+                mem_d = luid_mem.get(matched_luid, {})
                 if eng:
                     util_3d = round(min(100.0, eng.get("3d", 0.0)), 2)
                     util_vdec = round(min(100.0, eng.get("videodecode", 0.0)), 2)
@@ -556,8 +658,39 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
                 if "shared" in mem_d:
                     shared_used = int(mem_d["shared"])
 
+                # Top active processes using this GPU via PDH Dedicated / Engine PIDs
+                pid_mem_pairs = sorted(
+                    ((pid, mem) for (luid_k, pid), mem in luid_pid_vram.items() if luid_k == matched_luid and mem > 0),
+                    key=lambda kv: kv[1],
+                    reverse=True,
+                )[:12]
+                for pid, pmem in pid_mem_pairs:
+                    pname = proc_name_cache.get(pid)
+                    if pname is None:
+                        try:
+                            pname = psutil.Process(pid).name()
+                            proc_name_cache[pid] = pname
+                        except Exception:
+                            pname = None
+                    gpu_procs.append(GpuProcessItem(pid=pid, name=pname, used_vram_bytes=pmem, type="graphics"))
+
+            # Merge optional LHM temperature / clocks / power / fan hints for AMD & Intel GPUs
+            hint: Dict[str, Any] = {}
+            name_low = name.lower()
+            for hk, hval in gpu_hints.items():
+                if hk == name_low or hk in name_low or name_low in hk:
+                    hint = hval
+                    break
+            if not hint and len(wmi_gpus) == 1 and len(gpu_hints) == 1:
+                hint = next(iter(gpu_hints.values()))
+
             vram_avail = (max(0, adapter_ram - vram_used) if (adapter_ram and vram_used is not None) else None)
-            vram_pct = (round(vram_used / adapter_ram * 100.0, 2) if (adapter_ram and adapter_ram > 0 and vram_used is not None) else None)
+            vram_pct = (
+                round(min(100.0, vram_used / adapter_ram * 100.0), 2)
+                if (adapter_ram and adapter_ram > 0 and vram_used is not None)
+                else None
+            )
+            has_core_metrics = util_gpu is not None or hint.get("temperature_c") is not None
 
             results.append(
                 GpuTelemetry(
@@ -566,10 +699,10 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
                     name=name,
                     vendor=vendor,  # type: ignore[arg-type]
                     gpu_type=gpu_type,  # type: ignore[arg-type]
-                    status="partial",
+                    status="ok" if has_core_metrics else "partial",
                     power_state="active",
                     driver_version=drv,
-                    source="wmi+windows_pdh",
+                    source="dxgi+windows_pdh+lhm" if hint else ("dxgi+windows_pdh" if matched_luid else "wmi+windows_pdh"),
                     utilization_gpu_percent=util_gpu,
                     utilization_3d_percent=util_3d,
                     utilization_video_decode_percent=util_vdec,
@@ -579,6 +712,12 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
                     vram_available_bytes=vram_avail,
                     vram_utilization_percent=vram_pct,
                     shared_memory_used_bytes=shared_used,
+                    temperature_c=hint.get("temperature_c"),
+                    clock_graphics_mhz=hint.get("clock_graphics_mhz"),
+                    clock_memory_mhz=hint.get("clock_memory_mhz"),
+                    power_draw_w=hint.get("power_draw_w"),
+                    fan_speed_rpm=hint.get("fan_speed_rpm"),
+                    processes=gpu_procs,
                 )
             )
             next_idx += 1
