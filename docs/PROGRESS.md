@@ -13,11 +13,11 @@
 | API Contract (`shared/api-contract.md`, `shared/telemetry.schema.json`) | IMPLEMENTED AND VERIFIED | Contract v1.0.0 validated against live JSON snapshots via `jsonschema` |
 | Backend Core Config & Project Layout (`backend/`) | IMPLEMENTED AND VERIFIED | Python 3.12.5 venv & pinned dependencies installed at `F:\app\ZOR-SENTINEL\backend\.venv` |
 | CPU Monitoring Engine | IMPLEMENTED AND VERIFIED | `psutil` + Windows PDH + ACPI thermal zone; non-admin Ring0 CPU package temp/power honestly reported `null` (`requires_admin: true`) |
-| GPU Monitoring Engine (NVML + WDDM PDH) | IMPLEMENTED AND VERIFIED | NVIDIA RTX 3050 Laptop GPU (`595.79`) via NVML + PDH per-PID VRAM; hybrid sleeping dGPU guard & AMD/Intel iGPU path unit-tested |
+| GPU Monitoring Engine (NVML + WDDM PDH) | IMPLEMENTED AND VERIFIED | NVIDIA RTX 3050 Laptop GPU (`595.79`) via NVML + PDH Dedicated/Shared VRAM (`1.4 GB` matching Task Manager/`nvidia-smi`), 3D/Dec/Enc engines, per-PID VRAM, and `P8` active state |
 | Integrated GPU (Host Hardware) | UNSUPPORTED BY HARDWARE | Verified AMD Ryzen 7 7435HS SKU has no integrated GPU |
 | Memory Monitoring Engine | IMPLEMENTED AND VERIFIED | `GlobalMemoryStatusEx` + `GetPerformanceInfo` + PDH pagefile + `Win32_PhysicalMemory` (`16 GiB DDR5 4800/5600 MT/s`) |
-| Storage Monitoring Engine | IMPLEMENTED AND VERIFIED | `MSFT_PhysicalDisk` + `MSFT_Partition` + PDH disk throughput + `GetDriveTypeW` (`C:/F:` NTFS, `G:` Google Drive virtual FS); non-admin SMART temp/counters honestly `null` |
-| Network Monitoring Engine | IMPLEMENTED AND VERIFIED | `psutil` + `Win32_NetworkAdapter` + TCP/UDP connection inventory; counter-reset protection verified |
+| Storage Monitoring Engine | IMPLEMENTED AND VERIFIED | `MSFT_PhysicalDisk` + `MSFT_Partition` + PDH `PhysicalDisk`/`LogicalDisk` I/O (`C:`, `F:`) + non-admin NVMe `IOCTL 51` temp (`37–38°C`) + virtual `G:` isolation |
+| Network Monitoring Engine | IMPLEMENTED AND VERIFIED | `psutil` + `Win32_NetworkAdapter` + native `wlanapi.dll` Wi-Fi signal (`57%`) + TCP/UDP connection inventory; counter-reset protection verified |
 | Thermal Monitoring Engine (LHM Bridge + WMI) | IMPLEMENTED AND VERIFIED | Compiled `ZorSensorBridge.exe` (LHM `v0.9.6`) + ACPI TZ (`83` sensors discovered, `47` active unprivileged, `36` Ring0-gated `null`) |
 | Battery Monitoring Engine | IMPLEMENTED AND VERIFIED | Direct Win32 SetupAPI + `DeviceIoControl` (`A32-K55`, `48,001`/`37,104 mWh`, `22.7%` wear); ACPI cycle count unsupported (`null`) |
 | Advanced Process Management | IMPLEMENTED AND VERIFIED | Bulk `NtQuerySystemInformation(5)` + `QueryFullProcessImageNameW` + cached SID + PDH GPU VRAM (`~15 ms` for ~317 processes); PID+create_time guard & protected process block verified |

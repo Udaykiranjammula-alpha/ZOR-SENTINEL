@@ -377,7 +377,9 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
             try:
                 ps = int(pynvml.nvmlDeviceGetPerformanceState(h))
                 pstate_str = f"P{ps}"
-                if ps >= 8:
+                # P0..P8 are normal operational states when desktop compositing / D3D apps run;
+                # only deep idle P12+ qualifies as low_power.
+                if ps >= 12:
                     power_state = "low_power"
             except Exception:
                 power_state = "unknown"
@@ -435,6 +437,13 @@ class GpuCollector(BaseCollector[List[GpuTelemetry]]):
                     util_venc = round(min(100.0, eng.get("videoencode", 0.0)), 2)
                 if "shared" in mem_d:
                     shared_used = int(mem_d["shared"])
+                # Align Dedicated VRAM with Windows Task Manager / WDDM per-process Dedicated Usage sum
+                # instead of NVML reserved-allocator total.
+                pdh_ded = mem_d.get("dedicated")
+                if pdh_ded is not None and vram_total and 0 <= int(pdh_ded) <= vram_total:
+                    vram_used = int(pdh_ded)
+                    vram_avail = max(0, vram_total - vram_used)
+                    vram_pct = round(vram_used / vram_total * 100.0, 2)
 
             gpus.append(
                 GpuTelemetry(

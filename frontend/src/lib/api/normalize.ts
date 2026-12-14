@@ -19,6 +19,7 @@ import type {
   NetworkInterface,
   NetworkSample,
   PhysicalDiskInfo,
+  PowerVoltageSensor,
   ProcessEntry,
   StorageTotals,
   StorageVolume,
@@ -184,6 +185,11 @@ export function normalizeGpu(raw: unknown): GpuSample | null {
       fanRpm: num(item, 'fan_speed_rpm', 'fanRpm'),
       fanPercent: num(item, 'fan_speed_percent', 'fanPercent'),
       powerState: str(item, 'power_state', 'powerState'),
+      pstate: str(item, 'pstate'),
+      utilization3dPercent: num(item, 'utilization_3d_percent'),
+      videoDecodePercent: num(item, 'utilization_video_decode_percent'),
+      videoEncodePercent: num(item, 'utilization_video_encode_percent'),
+      sharedMemoryUsedBytes: num(item, 'shared_memory_used_bytes'),
       dedicated: type === 'integrated' || type === 'virtual' ? false : true,
       processes,
     };
@@ -232,6 +238,11 @@ export function normalizeStorage(raw: unknown): StorageVolume[] {
     if (!isRecord(item)) return null;
     const isSystem = readBoolean(item['isSystem']);
     const driveType = str(item, 'drive_type');
+    const hsRaw = str(item, 'health_status');
+    const healthStatus: StorageVolume['healthStatus'] =
+      hsRaw === 'healthy' || hsRaw === 'warning' || hsRaw === 'unhealthy' || hsRaw === 'unavailable'
+        ? hsRaw
+        : null;
     return {
       id: str(item, 'id') ?? str(item, 'drive_letter') ?? str(item, 'mount_point') ?? `vol-${index}`,
       label: str(item, 'label', 'name') ?? str(item, 'drive_letter') ?? str(item, 'mount_point') ?? `Volume ${index + 1}`,
@@ -243,6 +254,8 @@ export function normalizeStorage(raw: unknown): StorageVolume[] {
       writeBytesPerSecond: num(item, 'write_bytes_per_sec', 'writeBytesPerSecond', 'writeBps', 'write'),
       temperatureC: num(item, 'temperature_c', 'temperatureC', 'temperature'),
       healthPercent: num(item, 'health_percent', 'healthPercent', 'health'),
+      healthStatus,
+      driveType,
       isSystem: isSystem ?? (index === 0 && driveType === 'fixed'),
     };
   });
@@ -361,6 +374,22 @@ export function normalizeThermal(raw: unknown, cpuRaw?: unknown): ThermalSample 
     };
   });
 
+  const auxSensors = readArray<PowerVoltageSensor>(pick(record, 'sensors', 'items') ?? [], (item, index) => {
+    if (!isRecord(item)) return null;
+    const category = str(item, 'category', 'kind');
+    if (category !== 'power' && category !== 'voltage') return null;
+    const value = num(item, 'value');
+    if (value === null) return null;
+    return {
+      id: str(item, 'id') ?? `aux-${index}`,
+      label: str(item, 'name', 'label') ?? `Sensor ${index + 1}`,
+      hardware: str(item, 'hardware'),
+      category,
+      value,
+      unit: str(item, 'unit') ?? (category === 'power' ? 'W' : 'V'),
+    };
+  });
+
   // The contract publishes summary values separately from the sensor list.
   // Surface them as honest sensors when the detailed sample is absent.
   if (!sensors.some((sensor) => sensor.kind === 'cpu')) {
@@ -378,6 +407,7 @@ export function normalizeThermal(raw: unknown, cpuRaw?: unknown): ThermalSample 
 
   return {
     sensors,
+    auxSensors,
     fans,
     throttling: bool(cpuRecord, 'thermal_throttling') ?? bool(record, 'throttling'),
     lhmError: str(record, 'lhm_error'),

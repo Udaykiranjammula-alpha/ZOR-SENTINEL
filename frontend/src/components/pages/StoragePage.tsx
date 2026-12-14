@@ -108,11 +108,21 @@ export function StoragePage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <p className="text-sm font-medium text-ink">{vol.label}</p>
-                  <p className="text-[11px] text-ink-muted">{vol.mount} · {vol.fsType ?? 'unknown filesystem'}{vol.isSystem ? ' · system' : ''}</p>
+                  <p className="text-[11px] text-ink-muted">
+                    {vol.mount} · {vol.fsType ?? 'unknown filesystem'}
+                    {vol.driveType && vol.driveType !== 'fixed' ? ` · ${vol.driveType}` : ''}
+                    {vol.isSystem ? ' · system' : ''}
+                  </p>
                 </div>
                 <div className="text-right text-[11px] text-ink-muted">
                   <p className="tnum">{bytes(vol.freeBytes)} free</p>
-                  <p className="tnum">{percent(vol.healthPercent, 0)} health</p>
+                  <p className="tnum">
+                    {vol.healthStatus
+                      ? `${vol.healthStatus}`
+                      : vol.healthPercent !== null
+                        ? `${percent(vol.healthPercent, 0)} health`
+                        : '—'}
+                  </p>
                 </div>
               </div>
               <div className="mt-3 h-2 overflow-hidden rounded-full bg-inset">
@@ -126,7 +136,16 @@ export function StoragePage() {
                 <Stat label="Read" value={rate(vol.readBytesPerSecond)} />
                 <Stat label="Write" value={rate(vol.writeBytesPerSecond)} />
                 <Stat label="Temperature" value={vol.temperatureC !== null ? `${vol.temperatureC.toFixed(0)}°C` : '—'} />
-                <Stat label="Health" value={vol.healthPercent !== null ? `${vol.healthPercent.toFixed(0)}%` : '—'} />
+                <Stat
+                  label="Health"
+                  value={
+                    vol.healthStatus
+                      ? vol.healthStatus
+                      : vol.healthPercent !== null
+                        ? `${vol.healthPercent.toFixed(0)}%`
+                        : '—'
+                  }
+                />
               </div>
             </div>
           );

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.collectors.base import BaseCollector
-from app.core.win32_native import is_process_elevated
+from app.core.win32_native import get_physical_disk_temperature_ioctl, is_process_elevated
 from app.core.win32_wmi import query_wmi
 from app.models.telemetry import SensorItem, ThermalsSummary, ThermalsTelemetry
 
@@ -320,6 +320,35 @@ class ThermalsCollector(BaseCollector[ThermalsTelemetry]):
                     requires_admin=False,
                 )
             )
+
+        # Append native non-admin NVMe / storage temperature via IOCTL_STORAGE_QUERY_PROPERTY (Prop 51)
+        if not storage_temps:
+            for disk_idx in range(4):
+                info = get_physical_disk_temperature_ioctl(disk_idx)
+                if not info:
+                    continue
+                t_val = info["temperature_c"]
+                sid = f"win32:physical_drive_{disk_idx}_temp"
+                hw_label = f"PhysicalDrive{disk_idx}"
+                storage_temps[hw_label] = t_val
+                min_obs, max_obs = self._update_bounds(sid, t_val)
+                sensors.append(
+                    SensorItem(
+                        id=sid,
+                        name=f"Storage Drive #{disk_idx}",
+                        hardware=hw_label,
+                        hardware_type="storage",
+                        category="temperature",
+                        value=t_val,
+                        unit="°C",
+                        min_observed=min_obs,
+                        max_observed=max_obs,
+                        source="win32_storage_ioctl",
+                        status="ok",
+                        requires_admin=False,
+                        critical_c=info.get("critical_c"),
+                    )
+                )
 
         with self._hints_lock:
             self._cpu_hints = {

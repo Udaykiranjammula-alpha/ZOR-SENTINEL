@@ -449,7 +449,11 @@
         "available_bytes": { "type": ["integer", "null"], "minimum": 0 },
         "utilization_percent": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
         "is_accessible": { "type": "boolean" },
-        "error": { "type": ["string", "null"] }
+        "error": { "type": ["string", "null"] },
+        "read_bytes_per_sec": { "type": ["number", "null"], "minimum": 0 },
+        "write_bytes_per_sec": { "type": ["number", "null"], "minimum": 0 },
+        "temperature_c": { "type": ["number", "null"] },
+        "health_status": { "type": ["string", "null"], "enum": ["healthy", "warning", "unhealthy", "unavailable", null] }
       }
     },
     "StorageTelemetry": {
@@ -519,7 +523,8 @@
         "errors_in": { "type": ["integer", "null"], "minimum": 0 },
         "errors_out": { "type": ["integer", "null"], "minimum": 0 },
         "drops_in": { "type": ["integer", "null"], "minimum": 0 },
-        "drops_out": { "type": ["integer", "null"], "minimum": 0 }
+        "drops_out": { "type": ["integer", "null"], "minimum": 0 },
+        "signal_quality_percent": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
       }
     },
     "NetworkTelemetry": {
@@ -578,7 +583,8 @@
         "max_observed": { "type": ["number", "null"] },
         "source": { "type": "string" },
         "status": { "$ref": "#/$defs/AvailabilityStatus" },
-        "requires_admin": { "type": "boolean" }
+        "requires_admin": { "type": "boolean" },
+        "critical_c": { "type": ["number", "null"] }
       }
     },
     "ThermalsTelemetry": {

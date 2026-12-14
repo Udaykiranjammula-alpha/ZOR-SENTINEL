@@ -78,12 +78,13 @@ export function GraphicsPage() {
                         <p className="text-sm font-medium text-ink">{adapter.name}</p>
                         <p className="text-[11px] text-ink-muted">
                           {adapter.vendor ?? 'Vendor unknown'} · {adapter.driverVersion ?? 'Driver unknown'}
-                          {adapter.powerState ? ` · ${adapter.powerState}` : ''}
+                          {adapter.pstate ? ` · ${adapter.pstate}` : adapter.powerState ? ` · ${adapter.powerState}` : ''}
                         </p>
                       </div>
                       <div className="text-right text-[11px] text-ink-muted">
                         <p className="tnum">
-                          {percent(adapter.utilizationPercent, 0)} util
+                          {percent(adapter.utilizationPercent, 0)} SM util
+                          {adapter.utilization3dPercent != null ? ` · 3D ${percent(adapter.utilization3dPercent, 1)}` : ''}
                           {adapter.powerDrawWatts != null ? ` · ${adapter.powerDrawWatts.toFixed(1)} W` : ''}
                         </p>
                         <p className="tnum">
@@ -95,9 +96,16 @@ export function GraphicsPage() {
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-canvas">
                       <div className="h-full rounded-full bg-series-2" style={{ width: `${vramPct ?? 0}%` }} />
                     </div>
-                    <div className="mt-1 flex justify-between text-[10px] text-ink-faint tnum">
-                      <span>{bytes(adapter.memoryUsedBytes)} used</span>
-                      <span>{bytes(adapter.memoryTotalBytes)} total</span>
+                    <div className="mt-1 flex flex-wrap justify-between gap-2 text-[10px] text-ink-faint tnum">
+                      <span>
+                        {bytes(adapter.memoryUsedBytes)} dedicated used
+                        {adapter.sharedMemoryUsedBytes != null ? ` · ${bytes(adapter.sharedMemoryUsedBytes)} shared` : ''}
+                      </span>
+                      <span>
+                        {adapter.videoDecodePercent != null ? `Dec ${percent(adapter.videoDecodePercent, 0)} · ` : ''}
+                        {adapter.videoEncodePercent != null ? `Enc ${percent(adapter.videoEncodePercent, 0)} · ` : ''}
+                        {bytes(adapter.memoryTotalBytes)} total
+                      </span>
                     </div>
                     {gpuProcs.length > 0 && (
                       <div className="mt-3 border-t border-line pt-2">

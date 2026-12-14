@@ -71,17 +71,17 @@ export function MemoryPage() {
         ) : (
           <div className="space-y-2">
             <div className="flex h-3 overflow-hidden rounded-full bg-inset">
-              <div className="bg-series-1" style={{ width: `${usedPct ?? 0}%` }} title="Used" />
+              <div className="bg-series-1" style={{ width: `${usedPct ?? 0}%` }} title="In use (Physical)" />
               <div
-                className="bg-series-3"
-                style={{ width: `${Math.min(Math.max(0, 100 - (usedPct ?? 0)), cachedPct ?? 0)}%` }}
-                title="Standby / Cached"
+                className="bg-series-2"
+                style={{ width: `${availablePct ?? 0}%`, opacity: 0.45 }}
+                title="Available (Standby cache + free)"
               />
             </div>
             <div className="flex flex-wrap gap-4 text-[11px] text-ink-muted">
-              <LegendDot color="var(--series-1)" label="Used" value={bytes(used)} />
-              <LegendDot color="var(--series-3)" label="Cached" value={bytes(cached)} />
-              <LegendDot color="var(--line-strong)" label="Available" value={bytes(available)} />
+              <LegendDot color="var(--series-1)" label="In use" value={bytes(used)} />
+              <LegendDot color="var(--series-2)" label="Available" value={bytes(available)} />
+              <LegendDot color="var(--series-3)" label="Cached (Standby + System)" value={bytes(cached)} />
             </div>
             <div className="grid grid-cols-2 gap-2 pt-2 text-xs md:grid-cols-5">
               <Stat label="Total" value={bytes(total)} />

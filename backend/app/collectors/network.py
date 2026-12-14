@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import psutil
 
 from app.collectors.base import BaseCollector
+from app.core.win32_native import get_wlan_interface_metrics
 from app.core.win32_wmi import query_wmi
 from app.models.api import NetworkConnectionItem
 from app.models.telemetry import NetworkInterfaceItem, NetworkTelemetry
@@ -83,6 +84,7 @@ class NetworkCollector(BaseCollector[NetworkTelemetry]):
 
     def collect_sync(self) -> NetworkTelemetry:
         self._refresh_adapter_meta()
+        wlan_metrics = get_wlan_interface_metrics()
 
         now = time.monotonic()
         dt = (now - self._prev_time) if self._prev_time is not None else 0.0
@@ -184,6 +186,19 @@ class NetworkCollector(BaseCollector[NetworkTelemetry]):
                         up_bps = 0.0
                         down_bps = 0.0
 
+            signal_quality: Optional[float] = None
+            if iface_type == "wifi" and status == "up":
+                w_info = wlan_metrics.get((desc or "").lower())
+                if not w_info and len(wlan_metrics) == 1:
+                    w_info = next(iter(wlan_metrics.values()))
+                if w_info:
+                    signal_quality = w_info.get("signal_percent")
+                    if link_mbps is None:
+                        rx = w_info.get("rx_mbps") or 0.0
+                        tx = w_info.get("tx_mbps") or 0.0
+                        if max(rx, tx) > 0:
+                            link_mbps = max(rx, tx)
+
             interfaces.append(
                 NetworkInterfaceItem(
                     name=nic,
@@ -204,6 +219,7 @@ class NetworkCollector(BaseCollector[NetworkTelemetry]):
                     errors_out=int(io.errout) if io else None,
                     drops_in=int(io.dropin) if io else None,
                     drops_out=int(io.dropout) if io else None,
+                    signal_quality_percent=signal_quality,
                 )
             )
 

@@ -44,9 +44,9 @@
   - Navigated unauthenticated to `#/processes`: confirmed `"Authentication required"` screen with **`0` browser console errors** (`403`/`401` noise eliminated).
   - Completed first-run administrator creation (`POST /api/v1/auth/setup`) and transitioned WebSocket to `Live`.
   - Verified all 15 routes (`Overview`, `Processor`, `Graphics`, `Memory`, `Storage`, `Network`, `Thermals`, `Battery`, `Processes`, `Services`, `Startup`, `Analytics`, `Alerts`, `Remote`, `Settings`) rendered real telemetry with `0` React error boundaries, `0` `NaN`/`-Infinity` values, **`0` `pageErrors`**, and **`0` `consoleErrors`**.
-  - Verified real hardware telemetry on screen: `AMD Ryzen 7 7435HS`, `NVIDIA GeForce RTX 3050 Laptop GPU` + active GPU processes, `DIMM 0 · Micron Technology · DDR5 · 16.0 GB · 4800 MT/s` + Standby/Cached bar, `Micron MTFDKBA512QGN` physical disk + logical volumes, `Wi-Fi 2`, `ACPI Thermal Zone`, and `A32-K55` battery details.
-  - Terminated a live disposable `python.exe` target (`PID 34452`) from `#/processes` via confirmation challenge dialog and verified process exit.
-  - Exported CSV from `#/analytics` (`HTTP 200 OK`, `8` lines).
+  - Verified real hardware telemetry on screen: `AMD Ryzen 7 7435HS`, `NVIDIA GeForce RTX 3050 Laptop GPU` (`1.4 GB` PDH dedicated + `35.5 MB` shared VRAM, `P8` active state, `6.2%` 3D engine / `16%` SM util, active GPU processes), `DIMM 0 · Micron Technology · DDR5 · 16.0 GB · 4800 MT/s` (`In use` / `Available` bar), `Micron MTFDKBA512QGN` (`38°C` NVMe temp, `healthy`, per-volume `C:` / `F:` `LogicalDisk` I/O vs virtual `G:`), `Wi-Fi 2` (`15 Mb/s`, `Signal: 57%`), `ACPI Thermal Zone`, `Storage Drive #0` (`38°C`), `Power & voltage sensors` (`GPU Package 4.2 W`, `GPU Core Voltage 0.631 V`), and `A32-K55` battery details.
+  - Terminated a live disposable `python.exe` target (`PID 6096`) from `#/processes` via confirmation challenge dialog and verified process exit.
+  - Exported CSV from `#/analytics` (`HTTP 200 OK`, `6` lines), tested `Ctrl+K` Command Palette search ranking (`Memory` -> `#/memory`), and verified `Services`, `Startup`, `Analytics`, and `Alerts` filters.
   - Verified simulated host restart challenge (`HTTP 202`, `ZOR_DISABLE_POWER_EXECUTION=1`, no OS reboot executed) and audit log recording on `#/remote`.
   - Saved `Retention = 29` via `Agent configuration`, toggled `Dark` / `Light` / `System` appearance cleanly.
   - Verified responsive mobile layout (`390x844`) across `Overview`, `Storage`, `Processes`, and `Settings` (`scrollWidth: 390 <= innerWidth: 390`, zero overflow).
@@ -60,9 +60,9 @@ Observed on this specific hardware configuration (`Windows 11`, non-elevated use
 - **Integrated GPU (iGPU):** Ryzen 7 7435HS has no iGPU; only RTX 3050 dGPU is present.
 - **CPU Package Ring0/SMU Sensors (`Tctl/Tdie`, CPU package power, per-core power/voltages):** LibreHardwareMonitor requires elevated Administrator privileges to load the WinRing0 kernel driver; non-elevated execution leaves CPU Ring0 sensors `null` (`—` in UI) with an explicit non-admin notice, while ACPI Thermal Zone (`WMI`) and NVIDIA NVML GPU temperatures remain active.
 - **GPU Fan RPM / Fan %:** Not exposed by this laptop's RTX 3050 NVML/embedded controller (`null` -> `—`).
-- **NVMe Detailed SMART / Disk Temperature Counters:** Windows `MSStorageDriver` / `MSFT_StorageReliabilityCounter` restricts certain SMART queries under non-admin (`0x80041003` -> `smart_available: false`); health status (`healthy` from MSFT_PhysicalDisk) and PDH I/O throughput/IOPS work cleanly.
+- **NVMe Wear / Detailed SMART Error Counters:** Windows `MSFT_StorageReliabilityCounter` restricts certain SMART queries under non-admin (`0x80041003` -> `smart_available: false`). Physical disk health (`healthy` from `MSFT_PhysicalDisk`), `IOCTL_STORAGE_QUERY_PROPERTY` (`PropertyId=51`) NVMe temperature (`37–38°C`, critical limit `88°C`), and PDH `PhysicalDisk` + `LogicalDisk` per-volume throughput all operate non-elevated.
 - **Battery Cycle Count:** Windows IOCTL / firmware on `A32-K55` does not populate cycle count (`cycle_count: null`, `cycle_count_reported: false` -> `—`).
-- **Network Latency / Packet Loss / Signal % (`Wi-Fi 2`):** Agent reports `null` where OS adapter/ICMP metrics are unavailable or unconfigured (`—`).
+- **Network Latency / Packet Loss (`Wi-Fi 2`):** Agent reports `null` where ICMP probe/optional latency monitoring is unconfigured (`—`), while `wlanapi.dll` provides live `Signal %` (`57%`) and link speed (`15 Mb/s`).
 
 ---
 
@@ -96,7 +96,7 @@ Measured on unified production build (`START-ZOR.ps1 -NoBrowser`, isolated scrat
 - **SQLite Storage Size:** `db_bytes = 4,096 B`, `wal_bytes = 177,192 B` (~173 KiB WAL during active benchmark session)
 - **OS Ground-Truth Cross-Checks & Controlled Workloads:**
   - **CPU:** Baseline `9.52%` vs Windows `\Processor Information(_Total)\% Processor Utility` `10.2%`; controlled 4-worker Python workload raised live telemetry to `31.65%`.
-  - **GPU:** ZOR Sentinel NVML (`18.0%`, `53.0°C`, `4.4 W`, `1,687,556,096 B` / `1,609.4 MiB`) matched `nvidia-smi` (`16%`, `53°C`, `4.41 W`, `1,476 MiB` WDDM allocation counter).
+  - **GPU:** ZOR Sentinel aligns Dedicated VRAM (`1,404.4 MiB` via Windows PDH `\GPU Adapter Memory(*)\Dedicated Usage` matching Task Manager & `nvidia-smi` `1,384 MiB`) + Shared (`34.9 MiB`), 3D Engine (`6.16%`), NVML SM (`15.0%`), `54.0°C`, `4.24 W`, and active state (`P8`).
   - **Memory:** Physical usage rose from `11.824 GiB` -> `12.297 GiB` (`+484.5 MiB`) during a 512 MiB touched allocation and returned to `11.773 GiB` after release.
   - **Storage (Micron NVMe `F:`):** Write throughput rose from `123,867 B/s` (`123.9 KB/s`) baseline to peak `1,203,434,275 B/s` (~`1.12 GiB/s`) during controlled buffered `fsync` writes.
   - **Battery:** ZOR Sentinel (`100.0%`, `ac_connected: true`) matched Windows `Win32_Battery` (`Name: A32-K55`, `EstimatedChargeRemaining: 100`, `BatteryStatus: 2`, `DesignVoltage: 12543 mV`).
@@ -105,12 +105,12 @@ Measured on unified production build (`START-ZOR.ps1 -NoBrowser`, isolated scrat
 
 ## 7. Automated Test Verification Summary (Post-Final-Edit)
 
-- **Backend (`scripts\test.ps1 -LiveHardware`):** `19 passed` (`6.44s`, 1 pytest deprecation warning on starlette/httpx).
+- **Backend (`scripts\test.ps1 -LiveHardware`):** `19 passed` (`5.97s`, 1 pytest deprecation warning on starlette/httpx).
 - **Frontend TypeScript (`npm run typecheck`):** `0` errors.
 - **Frontend ESLint (`npm run lint`):** `0` errors, `0` warnings (`--max-warnings 0`).
-- **Frontend Unit Tests (`npm test`):** `24 passed` across `4` test files (`943ms`).
-- **Frontend Production Build (`npm run build`):** Built cleanly in `8.37s` (`dist/index.html` `1.40 kB`, CSS `21.15 kB`, ECharts `534.75 kB`, app `1,239.22 kB`).
-- **Playwright E2E Suite (`npm run test:e2e`):** `2 passed` (`4.6s`).
+- **Frontend Unit Tests (`npm test`):** `24 passed` across `4` test files (`1.04s`).
+- **Frontend Production Build (`npm run build`):** Built cleanly in `8.57s` (`dist/index.html` `1.40 kB`, CSS `21.11 kB`, ECharts `534.75 kB`, app `1,241.37 kB`).
+- **Playwright E2E Suite (`npm run test:e2e`):** `2 passed` (`4.5s`).
 
 ---
 

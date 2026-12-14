@@ -146,6 +146,8 @@ class PdhManager:
                 "disk_write_iops": r"\PhysicalDisk(*)\Disk Writes/sec",
                 "disk_active_pct": r"\PhysicalDisk(*)\% Disk Time",
                 "disk_queue_len": r"\PhysicalDisk(*)\Current Disk Queue Length",
+                "vol_read_bps": r"\LogicalDisk(*)\Disk Read Bytes/sec",
+                "vol_write_bps": r"\LogicalDisk(*)\Disk Write Bytes/sec",
             },
             wildcard_refresh_seconds=60.0,
             cache_ttl_seconds=0.45,

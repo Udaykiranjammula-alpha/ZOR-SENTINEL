@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import psutil
 
 from app.collectors.base import BaseCollector
-from app.core.win32_native import get_drive_type, get_volume_label_and_fs
+from app.core.win32_native import get_drive_type, get_physical_disk_temperature_ioctl, get_volume_label_and_fs
 from app.core.win32_pdh import get_pdh_manager
 from app.core.win32_wmi import query_wmi
 from app.models.telemetry import LogicalVolumeItem, PhysicalDiskItem, SmartSummary, StorageTelemetry
@@ -278,6 +278,8 @@ class StorageCollector(BaseCollector[StorageTelemetry]):
         pdh_wiops = pdh.get("disk_write_iops", {})
         pdh_active = pdh.get("disk_active_pct", {})
         pdh_q = pdh.get("disk_queue_len", {})
+        pdh_vol_read = pdh.get("vol_read_bps", {})
+        pdh_vol_write = pdh.get("vol_write_bps", {})
 
         # Fallback throughput via psutil.disk_io_counters delta if PDH empty on prime tick
         now_mono = time.monotonic()
@@ -332,8 +334,13 @@ class StorageCollector(BaseCollector[StorageTelemetry]):
                     if model.lower() in hw_name.lower() or hw_name.lower() in model.lower():
                         temp_c = tval
                         break
+            if temp_c is None and did.isdigit():
+                ioctl_temp = get_physical_disk_temperature_ioctl(int(did))
+                if ioctl_temp is not None:
+                    temp_c = ioctl_temp.get("temperature_c")
 
             smart = self._smart_by_disk.get(did)
+            letters = self._disk_drive_letters.get(did, [])
             disks_out.append(
                 PhysicalDiskItem(
                     disk_id=did,
@@ -351,9 +358,31 @@ class StorageCollector(BaseCollector[StorageTelemetry]):
                     health_status=health,  # type: ignore[arg-type]
                     smart_available=smart is not None,
                     smart_summary=smart,
-                    drive_letters=self._disk_drive_letters.get(did, []),
+                    drive_letters=letters,
                 )
             )
+
+        # Enrich local non-virtual logical volumes with LogicalDisk I/O and parent disk health/temp
+        letter_to_disk: Dict[str, PhysicalDiskItem] = {}
+        for disk in disks_out:
+            for dl in disk.drive_letters:
+                letter_to_disk[dl.upper()] = disk
+
+        for vol in volumes:
+            if vol.drive_type in ("virtual", "network", "cdrom"):
+                continue
+            dl = (vol.drive_letter or "").upper()
+            if dl:
+                vr = pdh_vol_read.get(dl)
+                vw = pdh_vol_write.get(dl)
+                if vr is not None:
+                    vol.read_bytes_per_sec = round(max(0.0, float(vr)), 2)
+                if vw is not None:
+                    vol.write_bytes_per_sec = round(max(0.0, float(vw)), 2)
+                parent = letter_to_disk.get(dl)
+                if parent is not None:
+                    vol.temperature_c = parent.temperature_c
+                    vol.health_status = parent.health_status
 
         total_read: Optional[float] = None
         total_write: Optional[float] = None

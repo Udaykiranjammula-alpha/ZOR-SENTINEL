@@ -5,7 +5,8 @@ from __future__ import annotations
 import ctypes
 from ctypes import wintypes
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+import struct
+from typing import Any, Dict, List, Optional
 
 
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -732,3 +733,175 @@ def read_battery_ioctl() -> List[NativeBatterySample]:
         setupapi.SetupDiDestroyDeviceInfoList(ctypes.c_void_p(hdev))
 
     return samples
+
+
+class _STORAGE_PROPERTY_QUERY(ctypes.Structure):
+    _fields_ = [
+        ("PropertyId", ctypes.c_uint32),
+        ("QueryType", ctypes.c_uint32),
+        ("AdditionalParameters", ctypes.c_ubyte * 1),
+    ]
+
+
+IOCTL_STORAGE_QUERY_PROPERTY = 0x002D1400
+STORAGE_DEVICE_TEMPERATURE_PROPERTY = 51
+
+
+def get_physical_disk_temperature_ioctl(disk_index: int) -> Optional[Dict[str, float]]:
+    """Query NVMe/storage temperature non-elevated via IOCTL_STORAGE_QUERY_PROPERTY (PropertyId=51)."""
+    path = f"\\\\.\\PhysicalDrive{disk_index}"
+    handle = kernel32.CreateFileW(
+        path,
+        0,  # FILE_ANY_ACCESS allows metadata/temperature query without admin
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        None,
+        OPEN_EXISTING,
+        0,
+        None,
+    )
+    if handle is None or handle == INVALID_HANDLE_VALUE:
+        return None
+    try:
+        query = _STORAGE_PROPERTY_QUERY(PropertyId=STORAGE_DEVICE_TEMPERATURE_PROPERTY, QueryType=0)
+        buf = (ctypes.c_ubyte * 512)()
+        bytes_ret = wintypes.DWORD(0)
+        ok = kernel32.DeviceIoControl(
+            ctypes.c_void_p(handle),
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            ctypes.byref(query),
+            ctypes.sizeof(query),
+            buf,
+            len(buf),
+            ctypes.byref(bytes_ret),
+            None,
+        )
+        if not ok or bytes_ret.value < 40:
+            return None
+        raw = bytes(buf[: bytes_ret.value])
+        _ver, _size, crit, warn, info_count = struct.unpack_from("<IIhhH", raw, 0)
+        if info_count <= 0:
+            return None
+        temps: List[float] = []
+        for idx in range(min(info_count, 8)):
+            offset = 24 + idx * 16
+            if offset + 8 > len(raw):
+                break
+            _s_idx, temp_c, _over, _under = struct.unpack_from("<Hhhh", raw, offset)
+            if -40 <= temp_c <= 130 and temp_c != 0:
+                temps.append(float(temp_c))
+        if not temps:
+            return None
+        out: Dict[str, float] = {"temperature_c": max(temps)}
+        if 20 <= warn <= 130:
+            out["warning_c"] = float(warn)
+        if 20 <= crit <= 140:
+            out["critical_c"] = float(crit)
+        return out
+    except Exception:
+        return None
+    finally:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+
+
+class _WLAN_INTERFACE_INFO(ctypes.Structure):
+    _fields_ = [
+        ("InterfaceGuid", GUID),
+        ("strInterfaceDescription", ctypes.c_wchar * 256),
+        ("isState", ctypes.c_uint32),
+    ]
+
+
+class _WLAN_INTERFACE_INFO_LIST(ctypes.Structure):
+    _fields_ = [
+        ("dwNumberOfItems", wintypes.DWORD),
+        ("dwIndex", wintypes.DWORD),
+        ("InterfaceInfo", _WLAN_INTERFACE_INFO * 1),
+    ]
+
+
+class _WLAN_ASSOCIATION_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [
+        ("dot11Ssid_len", ctypes.c_uint32),
+        ("dot11Ssid", ctypes.c_ubyte * 32),
+        ("dot11BssType", ctypes.c_uint32),
+        ("dot11Bssid", ctypes.c_ubyte * 6),
+        ("dot11PhyType", ctypes.c_uint32),
+        ("uDot11PhyIndex", ctypes.c_uint32),
+        ("wlanSignalQuality", ctypes.c_uint32),
+        ("ulRxRate", ctypes.c_uint32),
+        ("ulTxRate", ctypes.c_uint32),
+    ]
+
+
+class _WLAN_CONNECTION_ATTRIBUTES(ctypes.Structure):
+    _fields_ = [
+        ("isState", ctypes.c_uint32),
+        ("wlanConnectionMode", ctypes.c_uint32),
+        ("strProfileName", ctypes.c_wchar * 256),
+        ("wlanAssociationAttributes", _WLAN_ASSOCIATION_ATTRIBUTES),
+    ]
+
+
+def get_wlan_interface_metrics() -> Dict[str, Dict[str, Any]]:
+    """Query native Windows WLAN API for connected signal quality (%) and link rates (Mbps)."""
+    result: Dict[str, Dict[str, Any]] = {}
+    try:
+        wlanapi = ctypes.WinDLL("wlanapi")
+        wlanapi.WlanOpenHandle.argtypes = [wintypes.DWORD, ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(wintypes.HANDLE)]
+        wlanapi.WlanOpenHandle.restype = wintypes.DWORD
+        wlanapi.WlanEnumInterfaces.argtypes = [wintypes.HANDLE, ctypes.c_void_p, ctypes.POINTER(ctypes.POINTER(_WLAN_INTERFACE_INFO_LIST))]
+        wlanapi.WlanEnumInterfaces.restype = wintypes.DWORD
+        wlanapi.WlanQueryInterface.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(GUID),
+            ctypes.c_uint32,
+            ctypes.c_void_p,
+            ctypes.POINTER(wintypes.DWORD),
+            ctypes.POINTER(ctypes.c_void_p),
+            ctypes.c_void_p,
+        ]
+        wlanapi.WlanQueryInterface.restype = wintypes.DWORD
+        wlanapi.WlanFreeMemory.argtypes = [ctypes.c_void_p]
+        wlanapi.WlanCloseHandle.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+        wlanapi.WlanCloseHandle.restype = wintypes.DWORD
+
+        neg_ver = wintypes.DWORD()
+        client = wintypes.HANDLE()
+        if wlanapi.WlanOpenHandle(2, None, ctypes.byref(neg_ver), ctypes.byref(client)) != 0:
+            return result
+        try:
+            plist = ctypes.POINTER(_WLAN_INTERFACE_INFO_LIST)()
+            if wlanapi.WlanEnumInterfaces(client, None, ctypes.byref(plist)) == 0 and plist:
+                try:
+                    count = int(plist.contents.dwNumberOfItems)
+                    base_ptr = ctypes.addressof(plist.contents.InterfaceInfo)
+                    items = (_WLAN_INTERFACE_INFO * count).from_address(base_ptr)
+                    for info in items:
+                        # isState == 1 -> wlan_interface_state_connected
+                        if int(info.isState) != 1:
+                            continue
+                        data_sz = wintypes.DWORD()
+                        pdata = ctypes.c_void_p()
+                        # wlan_intf_opcode_current_connection = 7
+                        if wlanapi.WlanQueryInterface(client, ctypes.byref(info.InterfaceGuid), 7, None, ctypes.byref(data_sz), ctypes.byref(pdata), None) == 0 and pdata:
+                            try:
+                                conn = _WLAN_CONNECTION_ATTRIBUTES.from_address(pdata.value)
+                                assoc = conn.wlanAssociationAttributes
+                                desc = str(info.strInterfaceDescription).strip().lower()
+                                rx_mbps = round(float(assoc.ulRxRate) / 1000.0, 2) if assoc.ulRxRate > 0 else None
+                                tx_mbps = round(float(assoc.ulTxRate) / 1000.0, 2) if assoc.ulTxRate > 0 else None
+                                sig_pct = float(min(100, max(0, int(assoc.wlanSignalQuality))))
+                                result[desc] = {
+                                    "signal_percent": sig_pct,
+                                    "rx_mbps": rx_mbps,
+                                    "tx_mbps": tx_mbps,
+                                }
+                            finally:
+                                wlanapi.WlanFreeMemory(pdata)
+                finally:
+                    wlanapi.WlanFreeMemory(plist)
+        finally:
+            wlanapi.WlanCloseHandle(client, None)
+    except Exception:
+        pass
+    return result

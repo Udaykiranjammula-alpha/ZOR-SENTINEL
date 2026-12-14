@@ -20,6 +20,7 @@ export function ThermalsPage() {
   const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
 
   const sensors = useMemo(() => snapshot?.thermal.sensors ?? [], [snapshot]);
+  const auxSensors = useMemo(() => snapshot?.thermal.auxSensors ?? [], [snapshot]);
   const fans = snapshot?.thermal.fans ?? [];
   const lhmError = snapshot?.thermal.lhmError ?? null;
   const activeTemps = sensors.map((s) => s.temperatureC).filter((t): t is number => t !== null);
@@ -127,6 +128,24 @@ export function ThermalsPage() {
           )}
         </Panel>
       </div>
+
+      {auxSensors.length > 0 && (
+        <Panel title="Power & voltage sensors" subtitle={`${auxSensors.length} active reading(s)`}>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {auxSensors.map((s) => (
+              <div key={s.id} className="flex items-center justify-between gap-3 rounded-control border border-line bg-inset px-3 py-2">
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-medium text-ink">{s.label}</p>
+                  <p className="truncate text-[10px] text-ink-muted">{s.hardware ?? s.category}</p>
+                </div>
+                <span className="shrink-0 tnum text-sm font-semibold text-ink">
+                  {s.category === 'voltage' ? `${s.value.toFixed(3)} ${s.unit}` : `${s.value.toFixed(1)} ${s.unit}`}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
     </div>
   );
 }

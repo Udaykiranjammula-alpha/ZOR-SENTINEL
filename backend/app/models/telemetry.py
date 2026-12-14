@@ -192,6 +192,10 @@ class LogicalVolumeItem(StrictModel):
     utilization_percent: Optional[float] = Field(default=None, ge=0, le=100)
     is_accessible: bool
     error: Optional[str] = None
+    read_bytes_per_sec: Optional[float] = Field(default=None, ge=0)
+    write_bytes_per_sec: Optional[float] = Field(default=None, ge=0)
+    temperature_c: Optional[float] = None
+    health_status: Optional[Literal["healthy", "warning", "unhealthy", "unavailable"]] = None
 
 
 class StorageTelemetry(StrictModel):
@@ -222,6 +226,7 @@ class NetworkInterfaceItem(StrictModel):
     errors_out: Optional[int] = Field(default=None, ge=0)
     drops_in: Optional[int] = Field(default=None, ge=0)
     drops_out: Optional[int] = Field(default=None, ge=0)
+    signal_quality_percent: Optional[float] = Field(default=None, ge=0, le=100)
 
 
 class NetworkTelemetry(StrictModel):
@@ -248,6 +253,7 @@ class SensorItem(StrictModel):
     source: str
     status: AvailabilityStatus
     requires_admin: bool
+    critical_c: Optional[float] = None
 
 
 class ThermalsSummary(StrictModel):

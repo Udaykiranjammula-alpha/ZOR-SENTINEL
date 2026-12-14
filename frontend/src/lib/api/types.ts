@@ -61,6 +61,11 @@ export interface GpuAdapter {
   fanRpm: Reading;
   fanPercent?: Reading;
   powerState?: string | null;
+  pstate?: string | null;
+  utilization3dPercent?: Reading;
+  videoDecodePercent?: Reading;
+  videoEncodePercent?: Reading;
+  sharedMemoryUsedBytes?: Reading;
   dedicated: boolean;
   processes?: GpuProcessUsage[];
 }
@@ -120,6 +125,8 @@ export interface StorageVolume {
   writeBytesPerSecond: Reading;
   temperatureC: Reading;
   healthPercent: Reading;
+  healthStatus?: 'healthy' | 'warning' | 'unhealthy' | 'unavailable' | null;
+  driveType?: string | null;
   isSystem: boolean;
 }
 
@@ -178,8 +185,18 @@ export interface FanReading {
   percent: Reading;
 }
 
+export interface PowerVoltageSensor {
+  id: string;
+  label: string;
+  hardware: string | null;
+  category: 'power' | 'voltage';
+  value: number;
+  unit: string;
+}
+
 export interface ThermalSample {
   sensors: ThermalSensor[];
+  auxSensors?: PowerVoltageSensor[];
   fans: FanReading[];
   throttling: boolean | null;
   lhmError?: string | null;
