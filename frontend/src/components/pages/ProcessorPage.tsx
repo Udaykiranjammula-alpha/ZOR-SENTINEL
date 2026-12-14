@@ -7,7 +7,7 @@ import { MetricTile } from '../ui/MetricTile';
 import { Panel } from '../ui/Panel';
 import { EmptyState } from '../ui/EmptyState';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { percent, celsius, megahertz, number } from '../../lib/format';
+import { percent, celsius, megahertz, number, clockTime } from '../../lib/format';
 import { useNow } from '../../lib/hooks/useEnvironment';
 
 export function ProcessorPage() {
@@ -49,7 +49,20 @@ export function ProcessorPage() {
         <MetricTile label="Usage" value={percent(snapshot?.cpu.usagePercent ?? null, 0)} hint={`${snapshot?.cpu.perCore.length ?? 0} cores`} spark={<Sparkline data={windowSamples.map((s) => s.cpu)} color="var(--series-1)" height={24} fill />} accent={tone(snapshot?.cpu.usagePercent ?? null)} />
         <MetricTile label="Speed" value={megahertz(snapshot?.cpu.speedMhz ?? null)} hint="current clock" />
         <MetricTile label="Processes" value={number(processTotal)} hint="agent total" />
-        <MetricTile label="Temperature" value={celsius(snapshot?.thermal.sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)} hint={snapshot?.thermal.sensors.find((s) => s.kind === 'cpu')?.temperatureC == null ? 'sensor unavailable' : snapshot.thermal.throttling ? 'Throttling' : 'Normal'} accent={thermalTone(snapshot?.thermal.sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)} />
+        <MetricTile
+          label="Temperature"
+          value={celsius(snapshot?.thermal.sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)}
+          hint={
+            snapshot?.thermal.sensors.find((s) => s.kind === 'cpu')?.temperatureC == null
+              ? snapshot?.thermal.lhmAvailable && snapshot?.thermal.lhmElevated === false
+                ? 'requires admin'
+                : 'sensor unavailable'
+              : snapshot.thermal.throttling
+                ? 'Throttling'
+                : 'Normal'
+          }
+          accent={thermalTone(snapshot?.thermal.sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)}
+        />
       </div>
 
       <Panel title="Utilization over time" subtitle="Percent">
@@ -96,9 +109,8 @@ export function ProcessorPage() {
 }
 
 function buildCpuOption(samples: { t: number; cpu: number | null; cores: Array<number | null> }[]) {
-  const times = samples.map((s) => new Date(s.t).toLocaleTimeString('en-US', { hour12: false, minute: '2-digit', second: '2-digit' }));
+  const times = samples.map((s) => clockTime(s.t));
   return {
-    animation: false,
     grid: { left: 36, right: 12, top: 12, bottom: 24 },
     xAxis: { type: 'category', data: times, axisLabel: { color: 'var(--ink-faint)', fontSize: 10 }, axisLine: { lineStyle: { color: 'var(--line)' } }, axisTick: { show: false } },
     yAxis: { type: 'value', min: 0, max: 100, splitLine: { lineStyle: { color: 'var(--line)', type: 'dashed' } }, axisLabel: { color: 'var(--ink-faint)', fontSize: 10, formatter: '{value}%' } },
@@ -108,7 +120,6 @@ function buildCpuOption(samples: { t: number; cpu: number | null; cores: Array<n
         name: 'CPU',
         type: 'line',
         data: samples.map((s) => s.cpu),
-        smooth: false,
         showSymbol: false,
         lineStyle: { width: 1.5, color: 'var(--series-1)' },
         areaStyle: { color: 'var(--series-1)', opacity: 0.08 },

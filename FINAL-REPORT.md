@@ -111,9 +111,9 @@ Measured on unified production build (`START-ZOR.ps1 -NoBrowser`, isolated scrat
 - **Backend (`scripts\test.ps1 -LiveHardware`):** `22 passed` (`6.39s`, 1 pytest deprecation warning on starlette/httpx).
 - **Frontend TypeScript (`npm run typecheck`):** `0` errors.
 - **Frontend ESLint (`npm run lint`):** `0` errors, `0` warnings (`--max-warnings 0`).
-- **Frontend Unit Tests (`npm test`):** `25 passed` across `4` test files (`921ms`).
-- **Frontend Production Build (`npm run build`):** Built cleanly in `8.42s` (`dist/index.html` `1.40 kB`, CSS `21.16 kB`, ECharts `534.75 kB`, app `1,244.28 kB`).
-- **Playwright E2E Suite (`npm run test:e2e`):** `2 passed` (`4.4s`).
+- **Frontend Unit Tests (`npm test`):** `25 passed` across `4` test files (`904ms`).
+- **Frontend Production Build (`npm run build`):** Built cleanly in `7.68s` (`dist/index.html` `1.40 kB`, CSS `22.05 kB`, ECharts `534.75 kB`, app `1,246.23 kB`).
+- **Playwright E2E Suite (`npm run test:e2e`):** `2 passed` (`4.2s`).
 - **Standalone Portable Smoke Test (`ZOR-Sentinel-Portable` copied to space-containing path `build\ZOR Portable Test`):** Embedded `runtime\python\python.exe` booted (`200 OK` SPA, `collectors_ready: true`, clean uninitialized auth, clean `STOP-ZOR.ps1` teardown with `0` leaked processes).
 - **Live Full-Stack Verification (`START-ZOR.ps1 -App -NoBrowser` + Chromium Playwright across all 15 routes):** Native tray started (`TRAY_COUNT_STARTED=1`), zero page errors, zero console errors (`unauthConsoleErrorsCount: 0`), zero mobile overflow (`390px`), live PID termination verified, CSV export (`200 OK`), remote dry-run verified, SQLite settings persistence across backend restart, clean disconnect/reconnect recovery, and clean `STOP-ZOR.ps1` teardown.
 

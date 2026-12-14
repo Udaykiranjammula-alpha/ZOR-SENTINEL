@@ -67,8 +67,17 @@ export function Toolbar({ onMenu }: { onMenu: () => void }) {
             <kbd className="rounded bg-inset px-1 py-0.5 text-[10px] font-medium">⌘K</kbd>
           </button>
 
-          <div className={`flex items-center gap-1.5 rounded-control border border-line bg-surface px-2 py-1 text-[11px] font-medium ${statusColor}`}>
-            {status === 'live' ? <Wifi size={12} /> : status === 'stale' ? <AlertTriangle size={12} /> : <WifiOff size={12} />}
+          <div className={`flex items-center gap-1.5 rounded-control border border-line bg-surface px-2.5 py-1 text-[11px] font-medium shadow-[0_1px_1px_rgba(0,0,0,0.03)] transition-colors ${statusColor}`}>
+            {status === 'live' ? (
+              <span className="flex items-center gap-1.5">
+                <span className="live-dot h-1.5 w-1.5 rounded-full bg-ok" aria-hidden="true" />
+                <Wifi size={12} />
+              </span>
+            ) : status === 'stale' ? (
+              <AlertTriangle size={12} />
+            ) : (
+              <WifiOff size={12} />
+            )}
             <span className="tnum">{statusLabel}</span>
             {age !== null && status !== 'live' && <span className="text-ink-faint">· {age}s</span>}
           </div>

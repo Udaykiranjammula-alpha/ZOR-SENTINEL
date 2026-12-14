@@ -15,8 +15,7 @@ import { AlertsPage } from './AlertsPage';
 import { RemotePage } from './RemotePage';
 import { SettingsPage } from './SettingsPage';
 
-export function PageRouter() {
-  const route = useRoute();
+function renderPage(route: ReturnType<typeof useRoute>) {
   switch (route.page) {
     case 'overview':
       return <OverviewPage />;
@@ -51,4 +50,13 @@ export function PageRouter() {
     default:
       return <OverviewPage />;
   }
+}
+
+export function PageRouter() {
+  const route = useRoute();
+  return (
+    <div key={route.page} className="page-enter">
+      {renderPage(route)}
+    </div>
+  );
 }

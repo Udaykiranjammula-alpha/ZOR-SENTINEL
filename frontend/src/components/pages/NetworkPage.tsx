@@ -5,12 +5,13 @@ import { api, errorMessage, ApiError } from '../../lib/api/client';
 import { useConnection, useTelemetry } from '../../lib/store/telemetry';
 import { usePreferences, RANGES } from '../../lib/store/preferences';
 import { EChart } from '../charts/EChart';
+import { Sparkline } from '../charts/Sparkline';
 import { Panel } from '../ui/Panel';
 import { Button } from '../ui/Button';
 import { EmptyState, ErrorState } from '../ui/EmptyState';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { MetricTile } from '../ui/MetricTile';
-import { percent, bytes, number } from '../../lib/format';
+import { percent, bytes, number, clockTime } from '../../lib/format';
 import { useNow } from '../../lib/hooks/useEnvironment';
 
 export function NetworkPage() {
@@ -61,9 +62,8 @@ export function NetworkPage() {
   const txTotal = interfaces.reduce((a, i) => a + (i.sentBytesPerSecond ?? 0), 0);
 
   const trafficOption = useMemo(() => ({
-    animation: false,
     grid: { left: 48, right: 12, top: 12, bottom: 24 },
-    xAxis: { type: 'category', data: windowSamples.map((s) => new Date(s.t).toLocaleTimeString('en-US', { hour12: false, minute: '2-digit', second: '2-digit' })), axisLabel: { color: 'var(--ink-faint)', fontSize: 10 }, axisLine: { lineStyle: { color: 'var(--line)' } }, axisTick: { show: false } },
+    xAxis: { type: 'category', data: windowSamples.map((s) => clockTime(s.t)), axisLabel: { color: 'var(--ink-faint)', fontSize: 10 }, axisLine: { lineStyle: { color: 'var(--line)' } }, axisTick: { show: false } },
     yAxis: { type: 'value', splitLine: { lineStyle: { color: 'var(--line)', type: 'dashed' } }, axisLabel: { color: 'var(--ink-faint)', fontSize: 10, formatter: (v: number) => bytes(v) + '/s' } },
     tooltip: { trigger: 'axis', backgroundColor: 'var(--surface)', borderColor: 'var(--line)', textStyle: { color: 'var(--ink)', fontSize: 11 } },
     legend: { data: ['Received', 'Sent'], textStyle: { color: 'var(--ink-muted)', fontSize: 10 }, top: 0, right: 0 },
@@ -84,8 +84,8 @@ export function NetworkPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <MetricTile label="Received" value={bytes(rxTotal)} unit="/s" />
-        <MetricTile label="Sent" value={bytes(txTotal)} unit="/s" />
+        <MetricTile label="Received" value={bytes(rxTotal)} unit="/s" spark={<Sparkline data={windowSamples.map((s) => s.rx)} color="var(--series-1)" height={24} fill />} />
+        <MetricTile label="Sent" value={bytes(txTotal)} unit="/s" spark={<Sparkline data={windowSamples.map((s) => s.tx)} color="var(--series-2)" height={24} fill />} />
         <MetricTile
           label="Latency"
           value={snapshot?.network.latencyMs != null ? `${snapshot.network.latencyMs.toFixed(0)} ms` : '—'}

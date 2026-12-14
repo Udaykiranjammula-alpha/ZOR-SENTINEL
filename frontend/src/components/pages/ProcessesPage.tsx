@@ -123,9 +123,6 @@ export function ProcessesPage({ query }: { query: URLSearchParams }) {
     }
   };
 
-  const authIssue_unused = false;
-  void authIssue_unused;
-
   return (
     <div className="mx-auto max-w-[1440px] space-y-4 p-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -231,7 +228,7 @@ export function ProcessesPage({ query }: { query: URLSearchParams }) {
               </thead>
               <tbody>
                 {items.map((proc) => (
-                  <tr key={`${proc.pid}-${proc.startedAt ?? ''}`} className="border-b border-line last:border-0 hover:bg-inset">
+                  <tr key={`${proc.pid}-${proc.startedAt ?? ''}`} className="border-b border-line transition-colors duration-100 last:border-0 hover:bg-inset">
                     <td className="max-w-[280px] px-3 py-1.5">
                       <span className="flex items-center gap-1.5">
                         <span className="truncate font-medium text-ink">{proc.name}</span>

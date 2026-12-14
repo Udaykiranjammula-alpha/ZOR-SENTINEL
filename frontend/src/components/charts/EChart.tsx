@@ -71,17 +71,41 @@ function buildMergedOption(rawOption: EChartOption): Record<string, unknown> {
   const resolved = resolveCssVars(rawOption, tokens) as Record<string, unknown>;
   const rawGrid = (resolved.grid && typeof resolved.grid === 'object' ? resolved.grid : {}) as Record<string, unknown>;
   const rawYAxis = (resolved.yAxis && typeof resolved.yAxis === 'object' ? resolved.yAxis : {}) as Record<string, unknown>;
+  const rawTooltip = (resolved.tooltip && typeof resolved.tooltip === 'object' ? resolved.tooltip : {}) as Record<string, unknown>;
   const hasLegend = Boolean(resolved.legend);
   const hasYName = Boolean(rawYAxis.name);
   const minTop = hasYName ? 32 : hasLegend ? 26 : 12;
+  const reduceMotion = document.documentElement.dataset.reduceMotion === 'true';
+
+  const seriesRaw = Array.isArray(resolved.series) ? resolved.series : [];
+  const smoothedSeries = seriesRaw.map((entry) => {
+    if (!entry || typeof entry !== 'object') return entry;
+    const item = entry as Record<string, unknown>;
+    if (item.type === 'line' && item.smooth === undefined) {
+      return { ...item, smooth: 0.18 };
+    }
+    return item;
+  });
+
   return {
     ...resolved,
+    animation: !reduceMotion,
+    animationDuration: reduceMotion ? 0 : 180,
+    animationDurationUpdate: reduceMotion ? 0 : 220,
+    animationEasingUpdate: 'linear',
     grid: {
       ...rawGrid,
       containLabel: rawGrid.containLabel ?? true,
       left: typeof rawGrid.left === 'number' && rawGrid.left > 16 ? 8 : (rawGrid.left ?? 8),
       top: typeof rawGrid.top !== 'number' || rawGrid.top < minTop ? minTop : rawGrid.top,
     },
+    tooltip: {
+      axisPointer: { type: 'line', lineStyle: { color: tokens['--line'], type: 'dashed' } },
+      padding: [6, 10],
+      extraCssText: 'box-shadow: var(--shadow-pop); border-radius: 6px;',
+      ...rawTooltip,
+    },
+    series: smoothedSeries,
     textStyle: { color: tokens['--ink-muted'], fontFamily: 'inherit', ...(resolved.textStyle as object) },
   };
 }

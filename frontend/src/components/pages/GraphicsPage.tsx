@@ -7,7 +7,7 @@ import { MetricTile } from '../ui/MetricTile';
 import { Panel } from '../ui/Panel';
 import { EmptyState } from '../ui/EmptyState';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { percent, bytes, celsius, megahertz, number } from '../../lib/format';
+import { percent, bytes, celsius, megahertz, number, clockTime } from '../../lib/format';
 import { useNow } from '../../lib/hooks/useEnvironment';
 
 export function GraphicsPage() {
@@ -32,9 +32,8 @@ export function GraphicsPage() {
   const gpuTempSeries = useMemo(() => windowSamples.map((s) => s.gpuTemp), [windowSamples]);
 
   const option = useMemo(() => ({
-    animation: false,
     grid: { left: 36, right: 12, top: 12, bottom: 24 },
-    xAxis: { type: 'category', data: windowSamples.map((s) => new Date(s.t).toLocaleTimeString('en-US', { hour12: false, minute: '2-digit', second: '2-digit' })), axisLabel: { color: 'var(--ink-faint)', fontSize: 10 }, axisLine: { lineStyle: { color: 'var(--line)' } }, axisTick: { show: false } },
+    xAxis: { type: 'category', data: windowSamples.map((s) => clockTime(s.t)), axisLabel: { color: 'var(--ink-faint)', fontSize: 10 }, axisLine: { lineStyle: { color: 'var(--line)' } }, axisTick: { show: false } },
     yAxis: { type: 'value', min: 0, max: 100, splitLine: { lineStyle: { color: 'var(--line)', type: 'dashed' } }, axisLabel: { color: 'var(--ink-faint)', fontSize: 10, formatter: '{value}%' } },
     tooltip: { trigger: 'axis', backgroundColor: 'var(--surface)', borderColor: 'var(--line)', textStyle: { color: 'var(--ink)', fontSize: 11 } },
     series: [

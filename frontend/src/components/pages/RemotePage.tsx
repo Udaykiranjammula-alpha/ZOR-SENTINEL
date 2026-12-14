@@ -126,8 +126,8 @@ export function RemotePage() {
         <MetricTile label="Uptime" value={duration(system?.uptimeSeconds ?? snapshot?.host.uptimeSeconds ?? null)} />
         <MetricTile
           label="Freshness"
-          value={status ?? '—'}
-          accent={status === 'live' ? 'ok' : status === 'stale' ? 'warn' : null}
+          value={status ? status.charAt(0).toUpperCase() + status.slice(1) : '—'}
+          accent={status === 'live' ? 'ok' : status === 'stale' || status === 'degraded' ? 'warn' : null}
         />
       </div>
 
@@ -222,7 +222,7 @@ export function RemotePage() {
           <div className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
             {Object.entries(capabilitiesQuery.data.features).map(([name, feature]) => (
               <div key={name} className="flex items-center justify-between gap-3 rounded-control border border-line bg-inset px-2.5 py-1.5">
-                <span className="truncate text-[11px] text-ink">{name.replaceAll('_', ' ')}</span>
+                <span className="truncate text-[11px] text-ink">{formatCapabilityLabel(name)}</span>
                 <span className={`badge ${feature.supported && feature.status === 'available' ? 'ok' : feature.status === 'partial' ? 'warn' : ''}`}>
                   {feature.status}
                 </span>
@@ -316,4 +316,30 @@ export function RemotePage() {
       </Dialog>
     </div>
   );
+}
+
+const CAPABILITY_LABELS: Record<string, string> = {
+  cpu_monitoring: 'CPU monitoring',
+  gpu_nvml: 'GPU NVML',
+  gpu_pdh: 'GPU PDH',
+  memory_extended: 'Extended memory',
+  storage_io: 'Storage I/O',
+  storage_smart: 'Storage S.M.A.R.T.',
+  network_io: 'Network I/O',
+  network_connections: 'Network connections',
+  thermal_lhm: 'Thermal LHM bridge',
+  thermal_wmi: 'Thermal ACPI / WMI',
+  battery_metrics: 'Battery metrics',
+  process_management: 'Process management',
+  process_termination: 'Process termination',
+  services_readonly: 'Services (read-only)',
+  startup_readonly: 'Startup (read-only)',
+  history_sqlite: 'History SQLite',
+  diagnostics_alerts: 'Diagnostics & alerts',
+  remote_power_actions: 'Remote power actions',
+  tailscale_detected: 'Tailscale network',
+};
+
+function formatCapabilityLabel(key: string): string {
+  return CAPABILITY_LABELS[key] ?? key.replaceAll('_', ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
 }

@@ -5,7 +5,7 @@ import { EChart } from '../charts/EChart';
 import { Panel } from '../ui/Panel';
 import { EmptyState } from '../ui/EmptyState';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { percent, bytes, rate, number } from '../../lib/format';
+import { percent, bytes, rate, number, clockTime } from '../../lib/format';
 import { useNow } from '../../lib/hooks/useEnvironment';
 
 function isFilteredStorageVolume(v: { driveType?: string | null; totalBytes?: number | null }): boolean {
@@ -32,9 +32,8 @@ export function StoragePage() {
   const physicalDisks = snapshot?.physicalDisks ?? [];
 
   const throughputOption = useMemo(() => ({
-    animation: false,
     grid: { left: 48, right: 12, top: 12, bottom: 24 },
-    xAxis: { type: 'category', data: windowSamples.map((s) => new Date(s.t).toLocaleTimeString('en-US', { hour12: false, minute: '2-digit', second: '2-digit' })), axisLabel: { color: 'var(--ink-faint)', fontSize: 10 }, axisLine: { lineStyle: { color: 'var(--line)' } }, axisTick: { show: false } },
+    xAxis: { type: 'category', data: windowSamples.map((s) => clockTime(s.t)), axisLabel: { color: 'var(--ink-faint)', fontSize: 10 }, axisLine: { lineStyle: { color: 'var(--line)' } }, axisTick: { show: false } },
     yAxis: { type: 'value', splitLine: { lineStyle: { color: 'var(--line)', type: 'dashed' } }, axisLabel: { color: 'var(--ink-faint)', fontSize: 10, formatter: (v: number) => bytes(v) + '/s' } },
     tooltip: { trigger: 'axis', backgroundColor: 'var(--surface)', borderColor: 'var(--line)', textStyle: { color: 'var(--ink)', fontSize: 11 } },
     legend: { data: ['Read', 'Write'], textStyle: { color: 'var(--ink-muted)', fontSize: 10 }, top: 0, right: 0 },
