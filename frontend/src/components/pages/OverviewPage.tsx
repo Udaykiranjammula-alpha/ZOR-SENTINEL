@@ -18,7 +18,14 @@ export function OverviewPage() {
   const cpuSeries = useMemo(() => samples.map((s) => s.cpu), [samples]);
   const memSeries = useMemo(() => samples.map((s) => (s.memUsed !== null && snapshot?.memory.totalBytes ? (s.memUsed / snapshot.memory.totalBytes) * 100 : null)), [samples, snapshot]);
   const rxSeries = useMemo(() => samples.map((s) => s.rx), [samples]);
-  const tempSeries = useMemo(() => samples.map((s) => s.cpuTemp), [samples]);
+  const cpuSensor = snapshot?.thermal.sensors.find((s) => s.kind === 'cpu' && s.temperatureC !== null) ?? null;
+  const acpiSensor = snapshot?.thermal.sensors.find((s) => s.kind === 'other' && s.temperatureC !== null) ?? null;
+  const storageSensor = snapshot?.thermal.sensors.find((s) => s.kind === 'storage' && s.temperatureC !== null) ?? null;
+  const gpuTempSeries = useMemo(() => samples.map((s) => s.gpuTemp), [samples]);
+  const tempSeries = useMemo(
+    () => (cpuSensor ? samples.map((s) => s.cpuTemp) : gpuTempSeries),
+    [cpuSensor, samples, gpuTempSeries],
+  );
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-4 p-6">
@@ -82,17 +89,21 @@ export function OverviewPage() {
               spark={<Sparkline data={rxSeries} color="var(--series-1)" height={28} />}
             />
             <MetricTile
-              label="CPU temp"
-              value={celsius(snapshot.thermal.sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)}
+              label={cpuSensor ? 'CPU temp' : acpiSensor ? 'System temp' : storageSensor ? 'Drive temp' : 'CPU temp'}
+              value={celsius((cpuSensor ?? acpiSensor ?? storageSensor)?.temperatureC ?? null)}
               hint={
-                snapshot.thermal.sensors.find((sensor) => sensor.kind === 'cpu')?.temperatureC == null
-                  ? 'sensor unavailable'
-                  : snapshot.thermal.throttling
+                cpuSensor
+                  ? snapshot.thermal.throttling
                     ? 'Throttling'
-                    : 'Normal'
+                    : 'CPU package'
+                  : acpiSensor
+                    ? 'ACPI thermal zone'
+                    : storageSensor
+                      ? storageSensor.label
+                      : 'sensor unavailable'
               }
               spark={<Sparkline data={tempSeries} color="var(--series-2)" height={28} />}
-              accent={thermalTone(snapshot.thermal.sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)}
+              accent={thermalTone((cpuSensor ?? acpiSensor ?? storageSensor)?.temperatureC ?? null)}
             />
             <MetricTile
               label="Uptime"
@@ -168,10 +179,12 @@ function CoreGrid({ snapshot }: { snapshot: NonNullable<ReturnType<typeof useTel
 }
 
 function StorageSummary({ snapshot }: { snapshot: NonNullable<ReturnType<typeof useTelemetry.getState>['snapshot']> }) {
-  if (snapshot.storage.length === 0) return <EmptyState title="No volumes" detail="No storage devices reported." />;
+  const localVolumes = snapshot.storage.filter((vol) => vol.driveType !== 'virtual');
+  const displayVolumes = localVolumes.length > 0 ? localVolumes : snapshot.storage;
+  if (displayVolumes.length === 0) return <EmptyState title="No volumes" detail="No storage devices reported." />;
   return (
     <div className="space-y-2.5">
-      {snapshot.storage.map((vol) => {
+      {displayVolumes.map((vol) => {
         const used = vol.totalBytes !== null && vol.freeBytes !== null ? vol.totalBytes - vol.freeBytes : null;
         const pct = used !== null && vol.totalBytes ? (used / vol.totalBytes) * 100 : null;
         return (
@@ -224,8 +237,10 @@ function TopProcesses() {
 }
 
 function ThermalList({ snapshot, compact }: { snapshot: NonNullable<ReturnType<typeof useTelemetry.getState>['snapshot']>; compact?: boolean }) {
-  if (snapshot.thermal.sensors.length === 0) return <EmptyState title="No sensors" detail="Thermal sensors unavailable." />;
-  const list = compact ? snapshot.thermal.sensors.slice(0, 6) : snapshot.thermal.sensors;
+  const active = snapshot.thermal.sensors.filter((s) => s.temperatureC !== null);
+  const pool = active.length > 0 ? active : snapshot.thermal.sensors;
+  if (pool.length === 0) return <EmptyState title="No sensors" detail="Thermal sensors unavailable." />;
+  const list = compact ? pool.slice(0, 6) : pool;
   return (
     <div className="space-y-1.5">
       {list.map((sensor) => (

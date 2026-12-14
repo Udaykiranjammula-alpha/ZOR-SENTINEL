@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTelemetry } from '../../lib/store/telemetry';
 import { usePreferences, RANGES } from '../../lib/store/preferences';
 import { EChart } from '../charts/EChart';
@@ -14,10 +14,17 @@ export function StoragePage() {
   const range = usePreferences((state) => state.range);
   const setRange = usePreferences((state) => state.setRange);
   const now = useNow(1000);
+  const [showVirtualVolumes, setShowVirtualVolumes] = useState(false);
   const rangeSpec = RANGES.find((r) => r.key === range)!;
   const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
 
-  const volumes = snapshot?.storage ?? [];
+  const allVolumes = useMemo(() => snapshot?.storage ?? [], [snapshot?.storage]);
+  const hasVirtualVolumes = allVolumes.some((v) => v.driveType === 'virtual');
+  const volumes = useMemo(() => {
+    if (showVirtualVolumes || !hasVirtualVolumes) return allVolumes;
+    const local = allVolumes.filter((v) => v.driveType !== 'virtual');
+    return local.length > 0 ? local : allVolumes;
+  }, [allVolumes, showVirtualVolumes, hasVirtualVolumes]);
   const physicalDisks = snapshot?.physicalDisks ?? [];
 
   const throughputOption = useMemo(() => ({
@@ -43,7 +50,19 @@ export function StoragePage() {
             {volumes.length} volume(s) reported
           </p>
         </div>
-        <SegmentedControl value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+        <div className="flex flex-wrap items-center gap-2">
+          {hasVirtualVolumes && (
+            <SegmentedControl
+              value={showVirtualVolumes ? 'all' : 'local'}
+              onChange={(v) => setShowVirtualVolumes(v === 'all')}
+              options={[
+                { value: 'local', label: 'Local drives' },
+                { value: 'all', label: `All (${allVolumes.length})` },
+              ]}
+            />
+          )}
+          <SegmentedControl value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+        </div>
       </div>
 
       {volumes.length === 0 && physicalDisks.length === 0 && (

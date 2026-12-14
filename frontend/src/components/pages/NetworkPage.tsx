@@ -21,6 +21,7 @@ export function NetworkPage() {
   const [connSearch, setConnSearch] = useState('');
   const [connDraft, setConnDraft] = useState('');
   const [protocol, setProtocol] = useState<'all' | 'tcp' | 'udp'>('all');
+  const [showAllAdapters, setShowAllAdapters] = useState(false);
   const now = useNow(1000);
   const canQuery = useConnection((state) => state.canQuery);
   const linkStatus = useConnection((state) => state.status);
@@ -40,7 +41,7 @@ export function NetworkPage() {
   const authIssue =
     linkStatus === 'unauthorized' || (connectionsQuery.error instanceof ApiError && connectionsQuery.error.kind === 'auth');
 
-  const interfaces = useMemo(() => {
+  const allInterfaces = useMemo(() => {
     const list = snapshot?.network.interfaces ?? [];
     return [...list].sort(
       (a, b) =>
@@ -49,6 +50,13 @@ export function NetworkPage() {
           ((a.receivedBytesPerSecond ?? 0) + (a.sentBytesPerSecond ?? 0)),
     );
   }, [snapshot?.network.interfaces]);
+  const interfaces = useMemo(() => {
+    if (showAllAdapters) return allInterfaces;
+    const filtered = allInterfaces.filter(
+      (i) => i.connected || (i.kind !== 'virtual' && i.totalReceivedBytes !== null),
+    );
+    return filtered.length > 0 ? filtered : allInterfaces;
+  }, [allInterfaces, showAllAdapters]);
   const rxTotal = interfaces.reduce((a, i) => a + (i.receivedBytesPerSecond ?? 0), 0);
   const txTotal = interfaces.reduce((a, i) => a + (i.sentBytesPerSecond ?? 0), 0);
 
@@ -94,7 +102,22 @@ export function NetworkPage() {
         )}
       </Panel>
 
-      <Panel title="Interfaces" subtitle={`${interfaces.length} adapter(s)`}>
+      <Panel
+        title="Interfaces"
+        subtitle={`${interfaces.length} of ${allInterfaces.length} adapter(s)`}
+        actions={
+          allInterfaces.length > interfaces.length || showAllAdapters ? (
+            <SegmentedControl
+              value={showAllAdapters ? 'all' : 'active'}
+              onChange={(v) => setShowAllAdapters(v === 'all')}
+              options={[
+                { value: 'active', label: 'Active' },
+                { value: 'all', label: `All (${allInterfaces.length})` },
+              ]}
+            />
+          ) : undefined
+        }
+      >
         {interfaces.length === 0 ? (
           <EmptyState title="No interfaces" detail="The agent did not report network interfaces." />
         ) : (

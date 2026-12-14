@@ -53,9 +53,17 @@ export function BatteryPage() {
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <MetricTile label="Charge" value={percent(battery.percent, 0)} spark={<Sparkline data={windowSamples.map((s) => s.batteryPercent)} color="var(--series-3)" height={24} fill />} accent={batteryTone(battery.percent)} />
-        <MetricTile label="Time remaining" value={battery.timeRemainingSeconds !== null ? duration(battery.timeRemainingSeconds) : '—'} />
+        <MetricTile
+          label="Time remaining"
+          value={battery.timeRemainingSeconds !== null ? duration(battery.timeRemainingSeconds) : '—'}
+          hint={battery.acConnected === true ? 'On AC power' : undefined}
+        />
         <MetricTile label="Health" value={percent(battery.healthPercent, 0)} />
-        <MetricTile label="Power draw" value={battery.powerDrawWatts !== null ? `${battery.powerDrawWatts.toFixed(1)} W` : '—'} />
+        <MetricTile
+          label="Power draw"
+          value={battery.powerDrawWatts !== null ? `${battery.powerDrawWatts.toFixed(1)} W` : '—'}
+          hint={battery.acConnected ? (battery.state === 'full' ? 'AC connected · idle' : 'AC charging') : 'On battery'}
+        />
       </div>
 
       <Panel title="Charge over time" subtitle="Percent">

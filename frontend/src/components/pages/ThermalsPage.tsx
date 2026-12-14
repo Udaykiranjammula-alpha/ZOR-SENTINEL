@@ -25,31 +25,33 @@ export function ThermalsPage() {
   const lhmError = snapshot?.thermal.lhmError ?? null;
   const activeTemps = sensors.map((s) => s.temperatureC).filter((t): t is number => t !== null);
   const hottestTemp = activeTemps.length > 0 ? Math.max(...activeTemps) : null;
-  const sortedSensors = useMemo(
+  const activeSensors = useMemo(
     () =>
-      [...sensors].sort((a, b) => {
-        if ((a.temperatureC !== null) !== (b.temperatureC !== null)) {
-          return a.temperatureC !== null ? -1 : 1;
-        }
-        return (b.temperatureC ?? -999) - (a.temperatureC ?? -999);
-      }),
+      sensors
+        .filter((s) => s.temperatureC !== null)
+        .sort((a, b) => (b.temperatureC ?? -999) - (a.temperatureC ?? -999)),
     [sensors],
   );
+  const unavailableCount = sensors.length - activeSensors.length;
 
   const tempOption = useMemo(() => {
     const cpuSeries = windowSamples.map((s) => s.cpuTemp);
     const gpuSeries = windowSamples.map((s) => s.gpuTemp);
+    const hasCpuData = cpuSeries.some((v) => v !== null);
+    const series = [
+      ...(hasCpuData
+        ? [{ name: 'CPU', type: 'line', data: cpuSeries, showSymbol: false, lineStyle: { width: 1.5, color: 'var(--series-1)' }, connectNulls: false }]
+        : []),
+      { name: 'GPU', type: 'line', data: gpuSeries, showSymbol: false, lineStyle: { width: 1.5, color: 'var(--series-2)' }, connectNulls: false },
+    ];
     return {
       animation: false,
-      grid: { left: 36, right: 12, top: 12, bottom: 24 },
+      grid: { left: 36, right: 12, top: 26, bottom: 24 },
       xAxis: { type: 'category', data: windowSamples.map((s) => new Date(s.t).toLocaleTimeString('en-US', { hour12: false, minute: '2-digit', second: '2-digit' })), axisLabel: { color: 'var(--ink-faint)', fontSize: 10 }, axisLine: { lineStyle: { color: 'var(--line)' } }, axisTick: { show: false } },
       yAxis: { type: 'value', splitLine: { lineStyle: { color: 'var(--line)', type: 'dashed' } }, axisLabel: { color: 'var(--ink-faint)', fontSize: 10, formatter: '{value}°' } },
       tooltip: { trigger: 'axis', backgroundColor: 'var(--surface)', borderColor: 'var(--line)', textStyle: { color: 'var(--ink)', fontSize: 11 } },
-      legend: { data: ['CPU', 'GPU'], textStyle: { color: 'var(--ink-muted)', fontSize: 10 }, top: 0, right: 0 },
-      series: [
-        { name: 'CPU', type: 'line', data: cpuSeries, showSymbol: false, lineStyle: { width: 1.5, color: 'var(--series-1)' }, connectNulls: false },
-        { name: 'GPU', type: 'line', data: gpuSeries, showSymbol: false, lineStyle: { width: 1.5, color: 'var(--series-2)' }, connectNulls: false },
-      ],
+      legend: { data: series.map((s) => s.name), textStyle: { color: 'var(--ink-muted)', fontSize: 10 }, top: 0, right: 0 },
+      series,
     };
   }, [windowSamples]);
 
@@ -87,12 +89,15 @@ export function ThermalsPage() {
       </Panel>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Panel title="Sensors" subtitle={`${sensors.length} reported`}>
-          {sensors.length === 0 ? (
-            <EmptyState title="No sensors" detail="The agent did not report thermal sensors." />
+        <Panel
+          title="Temperature sensors"
+          subtitle={`${activeSensors.length} active${unavailableCount > 0 ? ` · ${unavailableCount} unavailable` : ''}`}
+        >
+          {activeSensors.length === 0 ? (
+            <EmptyState title="No active sensors" detail="No readable temperature sensors reported." />
           ) : (
             <div className="space-y-1.5">
-              {sortedSensors.map((sensor) => (
+              {activeSensors.map((sensor) => (
                 <div key={sensor.id} className="flex items-center justify-between gap-3 rounded-control border border-line bg-inset px-3 py-2">
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium text-ink">{sensor.label}</p>
@@ -108,10 +113,8 @@ export function ThermalsPage() {
           )}
         </Panel>
 
-        <Panel title="Fans" subtitle={`${fans.length} reported`}>
-          {fans.length === 0 ? (
-            <EmptyState title="No fans" detail="The agent did not report fan speeds." />
-          ) : (
+        {fans.length > 0 ? (
+          <Panel title="Fans" subtitle={`${fans.length} reported`}>
             <div className="space-y-2.5">
               {fans.map((fan) => (
                 <div key={fan.id}>
@@ -125,27 +128,47 @@ export function ThermalsPage() {
                 </div>
               ))}
             </div>
-          )}
-        </Panel>
+          </Panel>
+        ) : (
+          <Panel title="Power & voltage sensors" subtitle={`${auxSensors.length} active reading(s)`}>
+            {auxSensors.length === 0 ? (
+              <EmptyState title="No fans or aux sensors" detail="The hardware controller does not expose fan RPM, power, or voltage telemetry without admin." />
+            ) : (
+              <AuxSensorGrid auxSensors={auxSensors} columnsClass="grid-cols-1" />
+            )}
+          </Panel>
+        )}
       </div>
 
-      {auxSensors.length > 0 && (
+      {fans.length > 0 && auxSensors.length > 0 && (
         <Panel title="Power & voltage sensors" subtitle={`${auxSensors.length} active reading(s)`}>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {auxSensors.map((s) => (
-              <div key={s.id} className="flex items-center justify-between gap-3 rounded-control border border-line bg-inset px-3 py-2">
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-medium text-ink">{s.label}</p>
-                  <p className="truncate text-[10px] text-ink-muted">{s.hardware ?? s.category}</p>
-                </div>
-                <span className="shrink-0 tnum text-sm font-semibold text-ink">
-                  {s.category === 'voltage' ? `${s.value.toFixed(3)} ${s.unit}` : `${s.value.toFixed(1)} ${s.unit}`}
-                </span>
-              </div>
-            ))}
-          </div>
+          <AuxSensorGrid auxSensors={auxSensors} columnsClass="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3" />
         </Panel>
       )}
+    </div>
+  );
+}
+
+function AuxSensorGrid({
+  auxSensors,
+  columnsClass,
+}: {
+  auxSensors: NonNullable<NonNullable<ReturnType<typeof useTelemetry.getState>['snapshot']>['thermal']['auxSensors']>;
+  columnsClass: string;
+}) {
+  return (
+    <div className={`grid gap-1.5 ${columnsClass}`}>
+      {auxSensors.map((s) => (
+        <div key={s.id} className="flex items-center justify-between gap-3 rounded-control border border-line bg-inset px-3 py-2">
+          <div className="min-w-0">
+            <p className="truncate text-xs font-medium text-ink">{s.label}</p>
+            <p className="truncate text-[10px] text-ink-muted">{s.hardware ?? s.category}</p>
+          </div>
+          <span className="shrink-0 tnum text-sm font-semibold text-ink">
+            {s.category === 'voltage' ? `${s.value.toFixed(3)} ${s.unit}` : `${s.value.toFixed(1)} ${s.unit}`}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

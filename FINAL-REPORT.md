@@ -28,13 +28,13 @@
 - Eliminated unauthenticated initial-load `403` console noise via public `/api/v1/auth/status` gating in [TelemetryProvider.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/providers/TelemetryProvider.tsx) and all protected screen queries (`Alerts`, `Analytics`, `Network`, `Processes`, `Remote`, `Services`, `Startup`), while rendering clear `"Authentication required"` panels immediately when signed out.
 - Fixed unauthenticated WebSocket close exception handling in [ws.py](file:///F:/app/ZOR-SENTINEL/backend/app/api/ws.py).
 - Completed missing contract/UI integrations while preserving Freebuff's silver/graphite UI:
-  - Physical disk health/IOPS/throughput cards on [StoragePage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/StoragePage.tsx) (`physicalDisks` normalization in [normalize.ts](file:///F:/app/ZOR-SENTINEL/frontend/src/lib/api/normalize.ts))
-  - GPU power draw, memory clock, P-state/sleeping indicator, and live per-PID PDH VRAM list on [GraphicsPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/GraphicsPage.tsx) and [OverviewPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/OverviewPage.tsx)
-  - Standby/Cached distribution bar fix, `Commit limit`, `Speed (4800 MT/s)`, `pressurePercent` fallback, and DIMM module badges on [MemoryPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/MemoryPage.tsx)
+  - Physical disk health/IOPS/throughput cards on [StoragePage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/StoragePage.tsx) (`physicalDisks` normalization in [normalize.ts](file:///F:/app/ZOR-SENTINEL/frontend/src/lib/api/normalize.ts)), non-admin NVMe IOCTL temperature & per-volume `LogicalDisk` throughput/health (`C:`, `F:`), and `Local drives` / `All` toggle hiding virtual mirror mounts (`G:`) by default
+  - GPU Dedicated/Shared PDH + NVML VRAM alignment (`1,404 MiB` matching Task Manager/`nvidia-smi`), `P0–P8` active state classification, GPU power/clocks/3D/Dec/Enc utilization, and live per-PID PDH VRAM list on [GraphicsPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/GraphicsPage.tsx) and [OverviewPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/OverviewPage.tsx) (which also prioritizes active thermal sensors, hides virtual drives when local drives exist, and falls back to active ACPI/NVMe temp when Ring0 CPU temp is unavailable)
+  - Standby/Cached distribution bar fix (`In use`, `Available`), `Commit limit`, `Speed (4800 MT/s)`, `pressurePercent` fallback, and DIMM module badges on [MemoryPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/MemoryPage.tsx)
   - Range-aware X-axis timestamps (`HH:mm:ss`, `HH:mm`, `MMM d HH:mm`) on [AnalyticsPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/AnalyticsPage.tsx)
-  - Connected interface priority ordering and live TCP/UDP socket inspector (`GET /api/v1/network/connections`) on [NetworkPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/NetworkPage.tsx)
-  - Battery chart series corrected to `batteryPercent` (`0-100%`) on [BatteryPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/BatteryPage.tsx)
-  - Non-admin Ring0 explanation notice, active-sensor-first sorting, and empty-sensor `Math.max` guard on [ThermalsPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/ThermalsPage.tsx)
+  - Native `wlanapi.dll` Wi-Fi signal/link metrics, connected interface priority ordering, `Active` / `All` interface filter (hiding phantom/disconnected virtual adapters by default), and live TCP/UDP socket inspector (`GET /api/v1/network/connections`) on [NetworkPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/NetworkPage.tsx)
+  - Battery chart series corrected to `batteryPercent` (`0-100%`) plus honest `On AC power` / `AC connected · idle` status hints on [BatteryPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/BatteryPage.tsx)
+  - Non-admin Ring0 explanation notice, active temperature filtering (`Temperature sensors` active list + unavailable count), non-admin NVMe thermal sensor, omitted all-null CPU chart series, and adaptive `Power & voltage sensors` panel on [ThermalsPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/ThermalsPage.tsx)
   - Audit log table (`GET /api/v1/audit`) on [RemotePage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/RemotePage.tsx)
   - Honest offline health text (`Agent offline · waiting to reconnect…`), host retention/polling configuration (`GET`/`PATCH /api/v1/settings`), and `>=10`-char setup password hint on [SettingsPage.tsx](file:///F:/app/ZOR-SENTINEL/frontend/src/components/pages/SettingsPage.tsx)
 
@@ -105,12 +105,13 @@ Measured on unified production build (`START-ZOR.ps1 -NoBrowser`, isolated scrat
 
 ## 7. Automated Test Verification Summary (Post-Final-Edit)
 
-- **Backend (`scripts\test.ps1 -LiveHardware`):** `19 passed` (`5.97s`, 1 pytest deprecation warning on starlette/httpx).
+- **Backend (`scripts\test.ps1 -LiveHardware`):** `19 passed` (`5.78s`, 1 pytest deprecation warning on starlette/httpx).
 - **Frontend TypeScript (`npm run typecheck`):** `0` errors.
 - **Frontend ESLint (`npm run lint`):** `0` errors, `0` warnings (`--max-warnings 0`).
-- **Frontend Unit Tests (`npm test`):** `24 passed` across `4` test files (`1.04s`).
-- **Frontend Production Build (`npm run build`):** Built cleanly in `8.57s` (`dist/index.html` `1.40 kB`, CSS `21.11 kB`, ECharts `534.75 kB`, app `1,241.37 kB`).
-- **Playwright E2E Suite (`npm run test:e2e`):** `2 passed` (`4.5s`).
+- **Frontend Unit Tests (`npm test`):** `24 passed` across `4` test files (`863ms`).
+- **Frontend Production Build (`npm run build`):** Built cleanly in `7.84s` (`dist/index.html` `1.40 kB`, CSS `21.11 kB`, ECharts `534.75 kB`, app `1,243.04 kB`).
+- **Playwright E2E Suite (`npm run test:e2e`):** `2 passed` (`4.3s`).
+- **Live Full-Stack Verification (`START-ZOR.ps1 -NoBrowser` + Chromium Playwright across all 15 routes):** Zero page errors, zero console errors (`unauthConsoleErrorsCount: 0`), zero mobile overflow (`390px`), live PID termination verified, CSV export (`200 OK`), remote dry-run verified, SQLite settings persistence across backend restart, clean disconnect/reconnect recovery, and clean `STOP-ZOR.ps1` teardown.
 
 ---
 
