@@ -28,11 +28,11 @@ You will see your private Tailnet HTTPS URL, for example:
 
 ## Automatic Origin Resolution (Unified Architecture)
 ZOR Sentinel automatically handles Tailscale Serve HTTPS origins cleanly out of the box:
-- **Backend Origin & WebSocket Check (`app/core/origins.py`):** Accepts `https://<host>.ts.net` requests when `Origin` matches `Host` or `X-Forwarded-Host` over HTTPS, while continuing to reject cross-origin or unencrypted remote origins.
-- **Frontend Mobile Origin (`preferences.ts`):** When opened from `https://<your-pc-name>.<tailnet-name>.ts.net` on Android, iPhone, or another computer, ZOR Sentinel automatically targets `window.location.origin` (the Tailscale Serve URL) instead of `127.0.0.1`.
+- **Backend Origin & WebSocket Check ([backend/app/core/origins.py](../backend/app/core/origins.py)):** Accepts `https://<host>.ts.net` requests when `Origin` matches `Host` or `X-Forwarded-Host` over HTTPS, while continuing to reject cross-origin or unencrypted remote origins.
+- **Frontend Mobile Origin ([preferences.ts](../frontend/src/lib/store/preferences.ts)):** When opened from `https://<your-pc-name>.<tailnet-name>.ts.net` on Android, iPhone, or another computer, ZOR Sentinel automatically targets `window.location.origin` (the Tailscale Serve URL) instead of `127.0.0.1`.
 
 ## Optional Strict `.env` Pinning & Secure Cookies
-If you want to explicitly pin your Tailnet URL or enable secure-only cookies, add the following to `F:\app\ZOR-SENTINEL\backend\.env`:
+If you want to explicitly pin your Tailnet URL or enable secure-only cookies, add the following to `backend/.env`:
 
 ```env
 ZOR_ALLOWED_ORIGINS=["http://127.0.0.1:8765","http://localhost:8765","https://<your-pc-name>.<tailnet-name>.ts.net"]

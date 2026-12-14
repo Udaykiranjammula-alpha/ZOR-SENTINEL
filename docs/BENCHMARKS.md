@@ -1,7 +1,7 @@
 # ZOR Sentinel — Performance & Storage Benchmark Report
 
 > **Measured Platform:** Windows 11 Pro (`10.0.26300`), AMD Ryzen 7 7435HS (8C / 16T), Python 3.12.5, SQLite WAL, LibreHardwareMonitor `v0.9.6` bridge
-> **Storage Target:** `F:\app\ZOR-SENTINEL\data\zor_sentinel.db` (Micron NVMe SSD)
+> **Storage Target:** `data/zor_sentinel.db` (Micron NVMe SSD)
 
 ---
 

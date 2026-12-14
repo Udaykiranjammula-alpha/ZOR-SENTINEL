@@ -5,8 +5,8 @@
 - **WebSocket Stream:** `ws://127.0.0.1:8765/ws/v1/telemetry`
 - **OpenAPI Interactive Docs:** `http://127.0.0.1:8765/api/v1/docs` (JSON spec at `/api/v1/openapi.json`)
 - **Contract Files:**
-  - [shared/api-contract.md](file:///F:/app/ZOR-SENTINEL/shared/api-contract.md)
-  - [shared/telemetry.schema.json](file:///F:/app/ZOR-SENTINEL/shared/telemetry.schema.json)
+  - [shared/api-contract.md](../shared/api-contract.md)
+  - [shared/telemetry.schema.json](../shared/telemetry.schema.json)
 
 ## 2. Startup Sequence for Frontend Clients
 1. Poll `GET /api/v1/health` until `collectors_ready: true` (or show initializing state).

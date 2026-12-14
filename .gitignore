@@ -27,11 +27,24 @@ data/*.db
 data/*.db-wal
 data/*.db-shm
 data/*.pid
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+*.pid
 data/logs/
 *.log
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa
+
+# Documentation assets (explicitly allowed)
+!docs/assets/*.png
 
 # Tauri / Rust build outputs
 src-tauri/target/
