@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Download, RefreshCw } from 'lucide-react';
 import { api, errorMessage, ApiError } from '../../lib/api/client';
 import type { HistoryResponse } from '../../lib/api/types';
+import { useConnection } from '../../lib/store/telemetry';
 import { EChart } from '../charts/EChart';
 import { Panel } from '../ui/Panel';
 import { Button } from '../ui/Button';
@@ -22,14 +23,21 @@ const RANGES: Record<RangeKey, { label: string; seconds: number; resolution: 'au
   '7d': { label: '7 days', seconds: 604800, resolution: 'auto' },
 };
 
-function timeLabel(t: number): string {
-  return new Date(t).toLocaleTimeString('en-US', { hour12: false, minute: '2-digit', second: '2-digit' });
+function timeLabel(t: number, range: RangeKey): string {
+  const date = new Date(t);
+  if (range === '7d') {
+    return date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  if (range === '6h' || range === '24h') {
+    return date.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit' });
+  }
+  return date.toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-function baseOption(points: HistoryResponse['points'], series: Array<{ name: string; color: string; key: string }>, unit: string, formatter?: (value: number) => string) {
+function baseOption(points: HistoryResponse['points'], range: RangeKey, series: Array<{ name: string; color: string; key: string }>, unit: string, formatter?: (value: number) => string) {
   return {
     animation: false,
-    grid: { left: 48, right: 12, top: 18, bottom: 24 },
+    grid: { left: 48, right: 12, top: 28, bottom: 24 },
     legend: { data: series.map((item) => item.name), textStyle: { color: 'var(--ink-muted)', fontSize: 10 }, top: 0, right: 0 },
     tooltip: {
       trigger: 'axis',
@@ -40,7 +48,7 @@ function baseOption(points: HistoryResponse['points'], series: Array<{ name: str
     },
     xAxis: {
       type: 'category',
-      data: points.map((point) => timeLabel(point.t)),
+      data: points.map((point) => timeLabel(point.t, range)),
       axisLabel: { color: 'var(--ink-faint)', fontSize: 10 },
       axisLine: { lineStyle: { color: 'var(--line)' } },
       axisTick: { show: false },
@@ -69,6 +77,8 @@ export function AnalyticsPage() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const now = useNow(30000);
+  const canQuery = useConnection((state) => state.canQuery);
+  const linkStatus = useConnection((state) => state.status);
   const spec = RANGES[range];
   const from = new Date(now - spec.seconds * 1000).toISOString();
   const to = new Date(now).toISOString();
@@ -76,43 +86,45 @@ export function AnalyticsPage() {
   const historyQuery = useQuery({
     queryKey: ['history', range, from.slice(0, 16)],
     queryFn: ({ signal }) => api.history({ from, to, resolution: spec.resolution }, signal),
-    refetchInterval: 30000,
+    enabled: canQuery,
+    refetchInterval: canQuery ? 30000 : false,
     retry: 1,
   });
 
   const data = historyQuery.data;
   const points = useMemo(() => data?.points ?? [], [data]);
-  const authIssue = historyQuery.error instanceof ApiError && historyQuery.error.kind === 'auth';
+  const authIssue =
+    linkStatus === 'unauthorized' || (historyQuery.error instanceof ApiError && historyQuery.error.kind === 'auth');
   const unsupported = historyQuery.error instanceof ApiError && historyQuery.error.kind === 'unsupported';
 
   const utilOption = useMemo(
     () =>
-      baseOption(points, [
+      baseOption(points, range, [
         { name: 'CPU', color: 'var(--series-1)', key: 'cpu_util_avg' },
         { name: 'Memory', color: 'var(--series-3)', key: 'mem_util_avg' },
         { name: 'GPU', color: 'var(--series-2)', key: 'gpu_util_avg' },
       ], '%', (value) => `${value}%`),
-    [points],
+    [points, range],
   );
 
   const tempOption = useMemo(
     () =>
-      baseOption(points, [
+      baseOption(points, range, [
         { name: 'CPU', color: 'var(--series-1)', key: 'cpu_temp_avg' },
         { name: 'GPU', color: 'var(--series-2)', key: 'gpu_temp_avg' },
       ], '°C', (value) => `${value}°`),
-    [points],
+    [points, range],
   );
 
   const ioOption = useMemo(
     () =>
-      baseOption(points, [
+      baseOption(points, range, [
         { name: 'Disk read', color: 'var(--series-1)', key: 'disk_read_bps_avg' },
         { name: 'Disk write', color: 'var(--series-2)', key: 'disk_write_bps_avg' },
         { name: 'Network down', color: 'var(--series-3)', key: 'net_down_bps_avg' },
         { name: 'Network up', color: 'var(--series-4)', key: 'net_up_bps_avg' },
       ], 'per second', (value) => `${bytes(value)}/s`),
-    [points],
+    [points, range],
   );
 
   const aggregates = data?.aggregates ?? {};
@@ -193,7 +205,7 @@ export function AnalyticsPage() {
         />
       </div>
 
-      {historyQuery.isError ? (
+      {authIssue || historyQuery.isError ? (
         <Panel title="History unavailable">
           <ErrorState
             title={

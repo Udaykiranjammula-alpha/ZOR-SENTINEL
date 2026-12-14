@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, RefreshCw, Search, ShieldAlert } from 'lucide-react';
 import { api, errorMessage, ApiError } from '../../lib/api/client';
 import type { ProcessEntry } from '../../lib/api/types';
+import { useConnection } from '../../lib/store/telemetry';
 import { Button } from '../ui/Button';
 import { Panel } from '../ui/Panel';
 import { EmptyState, ErrorState } from '../ui/EmptyState';
@@ -40,6 +41,9 @@ export function ProcessesPage({ query }: { query: URLSearchParams }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const canQuery = useConnection((state) => state.canQuery);
+  const linkStatus = useConnection((state) => state.status);
+
   const processesQuery = useQuery({
     queryKey: ['processes', 'page', search, status, sortBy, order, page],
     queryFn: ({ signal }) =>
@@ -47,15 +51,18 @@ export function ProcessesPage({ query }: { query: URLSearchParams }) {
         { page, pageSize: PAGE_SIZE, sortBy, sortOrder: order, search: search || undefined, status },
         signal,
       ),
-    refetchInterval: 5000,
+    enabled: canQuery,
+    refetchInterval: canQuery ? 5000 : false,
     retry: 1,
   });
+
+  const authIssue =
+    linkStatus === 'unauthorized' || (processesQuery.error instanceof ApiError && processesQuery.error.kind === 'auth');
 
   const data = processesQuery.data;
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-
   const submitSearch = (event: React.FormEvent) => {
     event.preventDefault();
     setSearch(draft.trim());
@@ -116,7 +123,8 @@ export function ProcessesPage({ query }: { query: URLSearchParams }) {
     }
   };
 
-  const authIssue = processesQuery.error instanceof ApiError && processesQuery.error.kind === 'auth';
+  const authIssue_unused = false;
+  void authIssue_unused;
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-4 p-6">
@@ -182,7 +190,7 @@ export function ProcessesPage({ query }: { query: URLSearchParams }) {
               <div key={index} className="skeleton h-7 rounded-control" />
             ))}
           </div>
-        ) : processesQuery.isError ? (
+        ) : authIssue || processesQuery.isError ? (
           <ErrorState
             title={authIssue ? 'Authentication required' : 'Cannot load processes'}
             detail={

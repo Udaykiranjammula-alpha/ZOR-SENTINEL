@@ -7,7 +7,9 @@ interface ConnectionState {
   detail: string | null;
   lastFrameAt: number | null;
   framesReceived: number;
+  canQuery: boolean;
   setStatus: (status: LinkStatus, detail: string | null) => void;
+  setCanQuery: (canQuery: boolean) => void;
   noteFrame: () => void;
 }
 
@@ -16,8 +18,11 @@ export const useConnection = create<ConnectionState>()((set) => ({
   detail: null,
   lastFrameAt: null,
   framesReceived: 0,
+  canQuery: false,
   setStatus: (status, detail) =>
     set((state) => (state.status === status && state.detail === detail ? state : { status, detail })),
+  setCanQuery: (canQuery) =>
+    set((state) => (state.canQuery === canQuery ? state : { canQuery })),
   noteFrame: () =>
     set((state) => ({ lastFrameAt: Date.now(), framesReceived: state.framesReceived + 1 })),
 }));

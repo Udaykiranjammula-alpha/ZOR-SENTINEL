@@ -11,6 +11,9 @@ backend/vendor/lhm/extracted/
 backend/sensor_bridge/bin/*.exe
 backend/sensor_bridge/bin/*.dll
 backend/sensor_bridge/bin/*.config
+scripts/tray/bin/*.exe
+scripts/tray/bin/*.ico
+data/app-profile/
 
 # Node / Frontend
 node_modules/

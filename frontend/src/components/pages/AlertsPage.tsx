@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BellOff, Check, RefreshCw, Trash2 } from 'lucide-react';
 import { api, errorMessage, ApiError } from '../../lib/api/client';
 import type { AlertEntry } from '../../lib/api/types';
-import { useTelemetry } from '../../lib/store/telemetry';
+import { useConnection, useTelemetry } from '../../lib/store/telemetry';
 import { usePreferences } from '../../lib/store/preferences';
 import { Panel } from '../ui/Panel';
 import { Button } from '../ui/Button';
@@ -26,15 +26,19 @@ export function AlertsPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const now = useNow(5000);
   const queryClient = useQueryClient();
+  const canQuery = useConnection((state) => state.canQuery);
+  const linkStatus = useConnection((state) => state.status);
 
   const alertsQuery = useQuery({
     queryKey: ['alerts', 'all'],
     queryFn: ({ signal }) => api.alerts({ state: 'all', severity: 'all', pageSize: 100 }, signal),
-    refetchInterval: 15000,
+    enabled: canQuery,
+    refetchInterval: canQuery ? 15000 : false,
     retry: 1,
   });
 
-  const authIssue = alertsQuery.error instanceof ApiError && alertsQuery.error.kind === 'auth';
+  const authIssue =
+    linkStatus === 'unauthorized' || (alertsQuery.error instanceof ApiError && alertsQuery.error.kind === 'auth');
 
   const merged = useMemo(() => {
     const byId = new Map<string, AlertEntry>();
@@ -131,13 +135,13 @@ export function AlertsPage() {
         <div className="rounded-control border border-line bg-surface px-3 py-2 text-xs text-bad">{actionError}</div>
       )}
 
-      {alertsQuery.isError && (
+      {(authIssue || alertsQuery.isError) && (
         <Panel title="Server alerts unavailable">
           <ErrorState
             title={authIssue ? 'Authentication required' : 'Cannot load server alerts'}
             detail={
               authIssue
-                ? 'Add a valid access token in Settings to read server diagnostics. Local rules keep working.'
+                ? 'Sign in from Settings to read server diagnostics. Local rules keep working.'
                 : errorMessage(alertsQuery.error)
             }
             onRetry={() => void alertsQuery.refetch()}

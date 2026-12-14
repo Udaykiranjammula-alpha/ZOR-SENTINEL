@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, RefreshCw } from 'lucide-react';
 import { api, errorMessage, ApiError } from '../../lib/api/client';
-import { useTelemetry } from '../../lib/store/telemetry';
+import { useConnection, useTelemetry } from '../../lib/store/telemetry';
 import { navigate } from '../../lib/router';
 import { Button } from '../ui/Button';
 import { Panel } from '../ui/Panel';
@@ -24,6 +24,8 @@ export function RemotePage() {
   const snapshot = useTelemetry((state) => state.snapshot);
   const system = useTelemetry((state) => state.system);
   const status = useTelemetry((state) => state.snapshot?.freshness ?? null);
+  const canQuery = useConnection((state) => state.canQuery);
+  const linkStatus = useConnection((state) => state.status);
   const [delay, setDelay] = useState(10);
   const [pending, setPending] = useState<PendingPower | null>(null);
   const [busy, setBusy] = useState(false);
@@ -33,6 +35,7 @@ export function RemotePage() {
   const capabilitiesQuery = useQuery({
     queryKey: ['capabilities'],
     queryFn: ({ signal }) => api.capabilities(signal),
+    enabled: canQuery,
     staleTime: 60000,
     retry: 1,
   });
@@ -40,7 +43,7 @@ export function RemotePage() {
   const auditQuery = useQuery({
     queryKey: ['audit', 'recent'],
     queryFn: ({ signal }) => api.audit({ page: 1, pageSize: 15 }, signal),
-    enabled: !capabilitiesQuery.isError,
+    enabled: canQuery && !capabilitiesQuery.isError,
     staleTime: 10000,
     retry: 1,
   });
@@ -48,7 +51,8 @@ export function RemotePage() {
   const power = capabilitiesQuery.data?.features['remote_power_actions'];
   const termination = capabilitiesQuery.data?.features['process_termination'];
   const elevated = capabilitiesQuery.data?.elevated ?? false;
-  const authIssue = capabilitiesQuery.error instanceof ApiError && capabilitiesQuery.error.kind === 'auth';
+  const authIssue =
+    linkStatus === 'unauthorized' || (capabilitiesQuery.error instanceof ApiError && capabilitiesQuery.error.kind === 'auth');
 
   const begin = async (action: PowerAction) => {
     setError(null);
@@ -127,7 +131,7 @@ export function RemotePage() {
         />
       </div>
 
-      {capabilitiesQuery.isError && (
+      {(authIssue || capabilitiesQuery.isError) && (
         <Panel title="Agent capabilities unavailable">
           <ErrorState
             title={authIssue ? 'Authentication required' : 'Cannot read capabilities'}

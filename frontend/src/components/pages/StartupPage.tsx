@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw, Search } from 'lucide-react';
 import { api, errorMessage, ApiError } from '../../lib/api/client';
+import { useConnection } from '../../lib/store/telemetry';
 import { Button } from '../ui/Button';
 import { Panel } from '../ui/Panel';
 import { EmptyState, ErrorState } from '../ui/EmptyState';
@@ -14,16 +15,20 @@ export function StartupPage() {
   const [search, setSearch] = useState('');
   const [scope, setScope] = useState<'all' | 'user' | 'machine'>('all');
   const [enabled, setEnabled] = useState<'all' | 'true' | 'false'>('all');
+  const canQuery = useConnection((state) => state.canQuery);
+  const linkStatus = useConnection((state) => state.status);
 
   const startupQuery = useQuery({
     queryKey: ['startup', search, scope, enabled],
     queryFn: ({ signal }) => api.startup({ search: search || undefined, scope, enabled }, signal),
-    refetchInterval: 60000,
+    enabled: canQuery,
+    refetchInterval: canQuery ? 60000 : false,
     retry: 1,
   });
 
   const items = startupQuery.data ?? [];
-  const authIssue = startupQuery.error instanceof ApiError && startupQuery.error.kind === 'auth';
+  const authIssue =
+    linkStatus === 'unauthorized' || (startupQuery.error instanceof ApiError && startupQuery.error.kind === 'auth');
   const enabledCount = items.filter((item) => item.enabled).length;
 
   return (
@@ -101,7 +106,7 @@ export function StartupPage() {
               <div key={index} className="skeleton h-7 rounded-control" />
             ))}
           </div>
-        ) : startupQuery.isError ? (
+        ) : authIssue || startupQuery.isError ? (
           <ErrorState
             title={authIssue ? 'Authentication required' : 'Cannot load startup items'}
             detail={

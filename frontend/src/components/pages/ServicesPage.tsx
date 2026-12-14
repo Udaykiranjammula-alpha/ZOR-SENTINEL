@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw, Search } from 'lucide-react';
 import { api, errorMessage, ApiError } from '../../lib/api/client';
+import { useConnection } from '../../lib/store/telemetry';
 import { Button } from '../ui/Button';
 import { Panel } from '../ui/Panel';
 import { EmptyState, ErrorState } from '../ui/EmptyState';
@@ -17,6 +18,8 @@ export function ServicesPage() {
   const [status, setStatus] = useState<'all' | 'running' | 'stopped' | 'paused'>('all');
   const [startType, setStartType] = useState<'all' | 'automatic' | 'manual' | 'disabled'>('all');
   const [page, setPage] = useState(1);
+  const canQuery = useConnection((state) => state.canQuery);
+  const linkStatus = useConnection((state) => state.status);
 
   const servicesQuery = useQuery({
     queryKey: ['services', search, status, startType, page],
@@ -25,7 +28,8 @@ export function ServicesPage() {
         { page, pageSize: PAGE_SIZE, search: search || undefined, status, startType },
         signal,
       ),
-    refetchInterval: 30000,
+    enabled: canQuery,
+    refetchInterval: canQuery ? 30000 : false,
     retry: 1,
   });
 
@@ -33,7 +37,8 @@ export function ServicesPage() {
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const authIssue = servicesQuery.error instanceof ApiError && servicesQuery.error.kind === 'auth';
+  const authIssue =
+    linkStatus === 'unauthorized' || (servicesQuery.error instanceof ApiError && servicesQuery.error.kind === 'auth');
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-4 p-6">
@@ -119,7 +124,7 @@ export function ServicesPage() {
               <div key={index} className="skeleton h-7 rounded-control" />
             ))}
           </div>
-        ) : servicesQuery.isError ? (
+        ) : authIssue || servicesQuery.isError ? (
           <ErrorState
             title={authIssue ? 'Authentication required' : 'Cannot load services'}
             detail={

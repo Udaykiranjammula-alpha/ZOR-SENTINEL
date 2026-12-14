@@ -70,14 +70,17 @@ function buildMergedOption(rawOption: EChartOption): Record<string, unknown> {
   const tokens = readThemeTokens();
   const resolved = resolveCssVars(rawOption, tokens) as Record<string, unknown>;
   const rawGrid = (resolved.grid && typeof resolved.grid === 'object' ? resolved.grid : {}) as Record<string, unknown>;
+  const rawYAxis = (resolved.yAxis && typeof resolved.yAxis === 'object' ? resolved.yAxis : {}) as Record<string, unknown>;
   const hasLegend = Boolean(resolved.legend);
+  const hasYName = Boolean(rawYAxis.name);
+  const minTop = hasYName ? 32 : hasLegend ? 26 : 12;
   return {
     ...resolved,
     grid: {
       ...rawGrid,
       containLabel: rawGrid.containLabel ?? true,
       left: typeof rawGrid.left === 'number' && rawGrid.left > 16 ? 8 : (rawGrid.left ?? 8),
-      top: hasLegend && (typeof rawGrid.top !== 'number' || rawGrid.top < 26) ? 26 : rawGrid.top,
+      top: typeof rawGrid.top !== 'number' || rawGrid.top < minTop ? minTop : rawGrid.top,
     },
     textStyle: { color: tokens['--ink-muted'], fontFamily: 'inherit', ...(resolved.textStyle as object) },
   };

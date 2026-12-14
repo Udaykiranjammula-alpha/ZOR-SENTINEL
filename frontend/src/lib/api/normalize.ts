@@ -196,15 +196,30 @@ export function normalizeMemory(raw: unknown): MemorySample {
   const level = str(record, 'pressure_level');
   const pressureFromLevel =
     level === 'critical' ? 96 : level === 'high' ? 88 : level === 'elevated' ? 75 : null;
+  const modules = readArray(pick(record, 'modules') ?? [], (item) => {
+    if (!isRecord(item)) return null;
+    return {
+      slot: str(item, 'slot', 'device_locator', 'bank_label'),
+      manufacturer: str(item, 'manufacturer'),
+      capacityBytes: num(item, 'capacity_bytes', 'capacityBytes'),
+      configuredSpeedMts: num(item, 'configured_speed_mts', 'rated_speed_mts', 'speed_mts'),
+      formFactor: str(item, 'memory_type', 'form_factor'),
+    };
+  });
   return {
     totalBytes: num(record, 'physical_total_bytes', 'totalBytes', 'total'),
     usedBytes: num(record, 'physical_used_bytes', 'usedBytes', 'used'),
     availableBytes: num(record, 'physical_available_bytes', 'availableBytes', 'available', 'free'),
     cachedBytes: num(record, 'cached_bytes', 'cachedBytes', 'cached'),
     committedBytes: num(record, 'committed_bytes', 'committedBytes', 'committed'),
+    commitLimitBytes: num(record, 'commit_limit_bytes', 'commitLimitBytes'),
     swapTotalBytes: num(record, 'pagefile_total_bytes', 'swapTotalBytes', 'swapTotal'),
     swapUsedBytes: num(record, 'pagefile_used_bytes', 'swapUsedBytes', 'swapUsed'),
-    pressurePercent: num(record, 'pressurePercent', 'pressure') ?? pressureFromLevel,
+    pressurePercent:
+      num(record, 'pressurePercent', 'pressure', 'physical_utilization_percent') ?? pressureFromLevel,
+    configuredSpeedMts: num(record, 'configured_speed_mts', 'configuredSpeedMts'),
+    ratedSpeedMts: num(record, 'rated_speed_mts', 'ratedSpeedMts'),
+    modules,
   };
 }
 

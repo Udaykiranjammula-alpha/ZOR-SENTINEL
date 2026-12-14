@@ -86,15 +86,27 @@ export interface GpuSample {
   adapters: GpuAdapter[];
 }
 
+export interface MemoryModuleInfo {
+  slot: string | null;
+  manufacturer: string | null;
+  capacityBytes: Reading;
+  configuredSpeedMts: Reading;
+  formFactor: string | null;
+}
+
 export interface MemorySample {
   totalBytes: Reading;
   usedBytes: Reading;
   availableBytes: Reading;
   cachedBytes: Reading;
   committedBytes: Reading;
+  commitLimitBytes?: Reading;
   swapTotalBytes: Reading;
   swapUsedBytes: Reading;
   pressurePercent: Reading;
+  configuredSpeedMts?: Reading;
+  ratedSpeedMts?: Reading;
+  modules?: MemoryModuleInfo[];
 }
 
 export interface StorageVolume {

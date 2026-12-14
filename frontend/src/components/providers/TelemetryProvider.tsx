@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { usePreferences } from '../../lib/store/preferences';
 import { useConnection, useTelemetry } from '../../lib/store/telemetry';
 import { TelemetrySocket } from '../../lib/realtime/socket';
-import { api, configureClient } from '../../lib/api/client';
+import { api, ApiError, configureClient } from '../../lib/api/client';
 import { evaluateLocalRules } from '../../lib/alerts/localRules';
 import { useDocumentVisible } from '../../lib/hooks/useEnvironment';
 
@@ -18,6 +18,7 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
   const visible = useDocumentVisible();
 
   const setStatus = useConnection((state) => state.setStatus);
+  const setCanQuery = useConnection((state) => state.setCanQuery);
   const noteFrame = useConnection((state) => state.noteFrame);
   const status = useConnection((state) => state.status);
   const applySnapshot = useTelemetry((state) => state.applySnapshot);
@@ -38,7 +39,37 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
     configureClient({ baseUrl, token: token === '' ? null : token });
   }, [baseUrl, token]);
 
+  // Public auth status check prevents unauthenticated first-visit console 403 noise
+  // when no bearer token or session cookie is active yet.
+  const authStatusQuery = useQuery({
+    queryKey: ['auth-status', baseUrl, token],
+    queryFn: ({ signal }) => api.authStatus(signal),
+    staleTime: 10000,
+    retry: 0,
+  });
+
+  const knownUnauthenticated =
+    token === '' &&
+    ((authStatusQuery.isSuccess && !authStatusQuery.data.authenticated) ||
+      (authStatusQuery.error instanceof ApiError && authStatusQuery.error.kind === 'auth'));
+  const awaitingAuthGate = token === '' && !authStatusQuery.isFetched && !authStatusQuery.isError;
+  const authReady = !knownUnauthenticated && !awaitingAuthGate;
+  const canQuery = authReady && status !== 'unauthorized';
+
   useEffect(() => {
+    setCanQuery(canQuery);
+  }, [canQuery, setCanQuery]);
+
+  useEffect(() => {
+    if (knownUnauthenticated) {
+      const initialized = authStatusQuery.data?.initialized ?? false;
+      setStatus('unauthorized', initialized ? 'Sign in required' : 'Administrator setup required');
+      return;
+    }
+    if (awaitingAuthGate) {
+      return;
+    }
+
     const socket = new TelemetrySocket(
       {
         baseUrl,
@@ -67,15 +98,28 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
       socket.dispose();
       socketRef.current = null;
     };
-  }, [baseUrl, token, wsPath, staleAfterSeconds, visible, setStatus, noteFrame, applySnapshot, pushAlert]);
+  }, [
+    baseUrl,
+    token,
+    wsPath,
+    staleAfterSeconds,
+    visible,
+    knownUnauthenticated,
+    awaitingAuthGate,
+    authStatusQuery.data?.initialized,
+    setStatus,
+    noteFrame,
+    applySnapshot,
+    pushAlert,
+  ]);
 
   // The contract exposes the process inventory on its own paginated endpoint,
   // not in the snapshot. Refresh it on the user's cadence while visible.
   const processesQuery = useQuery({
     queryKey: ['processes', 'inventory', baseUrl, token],
     queryFn: ({ signal }) => api.processes({ pageSize: 200, sortBy: 'cpu_percent' }, signal),
-    enabled: visible && status !== 'unauthorized',
-    refetchInterval: visible && status !== 'unauthorized' ? processRefreshSeconds * 1000 : false,
+    enabled: visible && canQuery,
+    refetchInterval: visible && canQuery ? processRefreshSeconds * 1000 : false,
     retry: 1,
     staleTime: 2000,
   });
@@ -88,8 +132,8 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
   const systemQuery = useQuery({
     queryKey: ['system-info', baseUrl, token],
     queryFn: ({ signal }) => api.system(signal),
-    enabled: visible && status !== 'unauthorized',
-    refetchInterval: visible && status !== 'unauthorized' ? 60000 : false,
+    enabled: visible && canQuery,
+    refetchInterval: visible && canQuery ? 60000 : false,
     retry: 1,
     staleTime: 30000,
   });
@@ -103,8 +147,8 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
   const latestQuery = useQuery({
     queryKey: ['telemetry-latest', baseUrl, token],
     queryFn: ({ signal }) => api.latest(signal),
-    enabled: visible && status !== 'live' && status !== 'unauthorized',
-    refetchInterval: visible && status !== 'live' && status !== 'unauthorized' ? 5000 : false,
+    enabled: visible && canQuery && status !== 'live',
+    refetchInterval: visible && canQuery && status !== 'live' ? 5000 : false,
     retry: 1,
     staleTime: 2000,
   });

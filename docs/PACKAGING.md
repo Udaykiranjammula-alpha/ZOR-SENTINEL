@@ -1,14 +1,27 @@
-# ZOR Sentinel — Windows Desktop Packaging Guide (Tauri)
+# ZOR Sentinel — Windows Desktop Packaging Guide
 
-> **Status:** `NOT YET IMPLEMENTED` (Waiting for Freebuff `frontend/` handover and Rust toolchain installation; browser + local backend mode is primary and fully operational first.)
+> **Native Windows Desktop Tray Mode:** `IMPLEMENTED AND VERIFIED` (`.\START-ZOR.ps1 -App` / [ZOR-Sentinel-Desktop.cmd](file:///F:/app/ZOR-SENTINEL/ZOR-Sentinel-Desktop.cmd) + `scripts\tray\ZorTray.exe`).  
+> **Tauri v2 Installer (`src-tauri/`):** `MANIFEST & TRAY CODE READY; MSI/NSIS BUILD BLOCKED BY MISSING RUST/MSVC TOOLCHAIN ON HOST`.
 
-## 1. Prerequisites for Building Desktop Installers
-1. **Rust Toolchain (`rustc`, `cargo`)** via `rustup` (`x86_64-pc-windows-msvc` target + Visual Studio C++ Build Tools). *(Note: `rustc` was not installed on the target environment during initial backend validation.)*
+## 1. Native Windows App & System Tray Mode (Operational Today)
+Built into Windows without requiring Rust or Visual Studio Build Tools:
+- **System Tray Host ([scripts/tray/ZorTray.cs](file:///F:/app/ZOR-SENTINEL/scripts/tray/ZorTray.cs)):** Compiled during `.\SETUP-ZOR.ps1` via `.NET Framework 4.0 csc.exe` into `scripts\tray\bin\ZorTray.exe` (`~31 MB` WS, single-instance named Mutex).
+- **Frameless App Window:** Opens ZOR Sentinel via Edge/Chrome `--app=http://127.0.0.1:8765/` with isolated profile data under `F:\app\ZOR-SENTINEL\data\app-profile` and ZOR Sentinel's shield icon ([scripts/tray/zor_sentinel.ico](file:///F:/app/ZOR-SENTINEL/scripts/tray/zor_sentinel.ico)).
+- **Tray Menu & Shutdown:** Double-click opens the desktop window; right-click offers *Open Desktop Window*, *Open in Default Browser*, *Check Collector Status* (live `/api/v1/health` notification), and *Stop Monitoring & Quit* (cleanly runs `scripts\stop.ps1`). `.\STOP-ZOR.ps1` also terminates any owned `ZorTray.exe` instance.
+
+## 2. Tauri v2 Desktop Project (`src-tauri/`)
+Ready-to-compile Tauri v2 workspace included under `F:\app\ZOR-SENTINEL\src-tauri\`:
+- [src-tauri/Cargo.toml](file:///F:/app/ZOR-SENTINEL/src-tauri/Cargo.toml) & [src-tauri/tauri.conf.json](file:///F:/app/ZOR-SENTINEL/src-tauri/tauri.conf.json): Targets `../frontend/dist`, NSIS + MSI Windows bundles, WebView2 embedBootstrapper, and CSP locked to `127.0.0.1:8765`.
+- [src-tauri/src/main.rs](file:///F:/app/ZOR-SENTINEL/src-tauri/src/main.rs): Auto-spawns the local Python backend on `127.0.0.1:8765`, builds tray icon (`Show ZOR Sentinel` / `Quit ZOR Sentinel`), hides window to tray on `CloseRequested`, and stops spawned backend children on `Quit` / `RunEvent::Exit`.
+- [src-tauri/icons/](file:///F:/app/ZOR-SENTINEL/src-tauri/icons/icon.ico): Multi-resolution PNGs (`32x32`, `128x128`, `128x128@2x`, `icon.png`) and multi-frame `.ico`.
+
+### Prerequisites to Compile Tauri Installers
+1. **Rust Toolchain (`rustc`, `cargo`)** via `rustup` (`x86_64-pc-windows-msvc` target + Visual Studio C++ Build Tools). *(Verified absent on current host: `rustc`, `cargo`, `cl.exe` missing.)*
 2. **WebView2 Runtime** (pre-installed on Windows 11).
 3. **Node.js** (`v26.11.1` verified installed on host).
 4. **Python 3.12 Backend Bundle** (built or sidecar-packaged from `F:\app\ZOR-SENTINEL\backend`).
 
-## 2. Recommended Tauri Architecture
+## 3. Recommended Standalone Distribution Notes
 - **Frontend Asset Source:** `frontend/dist` built cleanly via Vite (`npm run build`).
 - **Backend Sidecar Lifecycle:**
   - Launch `zor-sentinel-backend.exe` (PyInstaller `--onedir` or embedded venv launcher) bound strictly to `127.0.0.1:8765` (or dynamically selected free loopback port passed via `--port` / `ZOR_PORT`).

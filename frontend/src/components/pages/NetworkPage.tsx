@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshCw, Search } from 'lucide-react';
 import { api, errorMessage, ApiError } from '../../lib/api/client';
-import { useTelemetry } from '../../lib/store/telemetry';
+import { useConnection, useTelemetry } from '../../lib/store/telemetry';
 import { usePreferences, RANGES } from '../../lib/store/preferences';
 import { EChart } from '../charts/EChart';
 import { Panel } from '../ui/Panel';
@@ -22,19 +22,23 @@ export function NetworkPage() {
   const [connDraft, setConnDraft] = useState('');
   const [protocol, setProtocol] = useState<'all' | 'tcp' | 'udp'>('all');
   const now = useNow(1000);
+  const canQuery = useConnection((state) => state.canQuery);
+  const linkStatus = useConnection((state) => state.status);
   const rangeSpec = RANGES.find((r) => r.key === range)!;
   const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
 
   const connectionsQuery = useQuery({
     queryKey: ['network-connections', protocol, connSearch],
     queryFn: ({ signal }) => api.networkConnections({ pageSize: 50, protocol, search: connSearch || undefined }, signal),
-    refetchInterval: 10000,
+    enabled: canQuery,
+    refetchInterval: canQuery ? 10000 : false,
     retry: 1,
   });
 
   const connections = connectionsQuery.data?.connections ?? [];
   const totalConnections = connectionsQuery.data?.total ?? 0;
-  const authIssue = connectionsQuery.error instanceof ApiError && connectionsQuery.error.kind === 'auth';
+  const authIssue =
+    linkStatus === 'unauthorized' || (connectionsQuery.error instanceof ApiError && connectionsQuery.error.kind === 'auth');
 
   const interfaces = useMemo(() => {
     const list = snapshot?.network.interfaces ?? [];
@@ -167,7 +171,7 @@ export function NetworkPage() {
               <div key={index} className="skeleton h-6 rounded-control" />
             ))}
           </div>
-        ) : connectionsQuery.isError ? (
+        ) : authIssue || connectionsQuery.isError ? (
           <ErrorState
             title={authIssue ? 'Authentication required' : 'Cannot load connections'}
             detail={authIssue ? 'Sign in from Settings to view active sockets.' : errorMessage(connectionsQuery.error)}

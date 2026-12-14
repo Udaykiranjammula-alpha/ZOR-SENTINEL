@@ -325,11 +325,15 @@ export function SettingsPage() {
                 {linkStatus}
               </span>
               <span>
-                {healthQuery.isSuccess
-                  ? `Agent ${healthQuery.data.status} · collectors ${healthQuery.data.collectorsReady ? 'ready' : 'initializing'}`
-                  : healthQuery.isError
+                {linkStatus === 'disconnected'
+                  ? healthQuery.isError
                     ? errorMessage(healthQuery.error)
-                    : 'Checking the agent…'}
+                    : 'Agent offline · waiting to reconnect…'
+                  : healthQuery.isSuccess
+                    ? `Agent ${healthQuery.data.status} · collectors ${healthQuery.data.collectorsReady ? 'ready' : 'initializing'}`
+                    : healthQuery.isError
+                      ? errorMessage(healthQuery.error)
+                      : 'Checking the agent…'}
               </span>
             </div>
           </div>

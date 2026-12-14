@@ -60,11 +60,21 @@ if (-not $SkipFrontendBuild -and -not (Test-Path $IndexHtml)) {
     throw "Expected production bundle at $IndexHtml was not created."
 }
 
+$BuildTray = Join-Path $Root "scripts\tray\build_tray.ps1"
+if (Test-Path $BuildTray) {
+    Write-Section "Building Native Windows Tray Companion"
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $BuildTray
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[WARN] ZorTray.exe build failed; browser mode remains available." -ForegroundColor Yellow
+    }
+}
+
 Write-Section "Setup Complete"
 Write-Host "Workspace root : $Root"
 Write-Host "Data & logs    : $DataDir"
 if (Test-Path $IndexHtml) {
     Write-Host "Unified bundle : $IndexHtml"
 }
-Write-Host "Launch unified : .\START-ZOR.ps1 (or double-click ZOR-Sentinel.cmd)"
+Write-Host "Launch browser : .\START-ZOR.ps1 (or double-click ZOR-Sentinel.cmd)"
+Write-Host "Launch desktop : .\START-ZOR.ps1 -App (or double-click ZOR-Sentinel-Desktop.cmd)"
 Write-Host "Stop app       : .\STOP-ZOR.ps1"

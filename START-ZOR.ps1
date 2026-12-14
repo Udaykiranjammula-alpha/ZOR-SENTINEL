@@ -3,6 +3,7 @@ param(
     [string]$BindHost = "127.0.0.1",
     [int]$Port = 8765,
     [switch]$Dev,
+    [switch]$App,
     [switch]$NoBrowser,
     [switch]$Foreground
 )
@@ -128,7 +129,27 @@ if ($Dev) {
 
 Write-Log "ZOR Sentinel is ready at $TargetUrl (API/WS on ${BindHost}:${Port})."
 
-if (-not $NoBrowser) {
+if ($App) {
+    $TrayExe = Join-Path $Root "scripts\tray\bin\ZorTray.exe"
+    $BuildTray = Join-Path $Root "scripts\tray\build_tray.ps1"
+    $TrayPidFile = Join-Path $DataDir "zor_sentinel_tray.pid"
+    if (-not (Test-Path $TrayExe) -and (Test-Path $BuildTray)) {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $BuildTray
+    }
+    if (Test-Path $TrayExe) {
+        $TrayArgs = @("--root", "`"$Root`"", "--url", "`"$TargetUrl`"")
+        if (-not $NoBrowser) { $TrayArgs += "--open" }
+        $TrayProc = Start-Process -FilePath $TrayExe -ArgumentList $TrayArgs -PassThru
+        Start-Sleep -Milliseconds 350
+        if (-not $TrayProc.HasExited) {
+            Set-Content -Path $TrayPidFile -Value $TrayProc.Id -Encoding ASCII
+            Write-Log "ZOR Sentinel system tray active (PID $($TrayProc.Id))."
+        }
+    } else {
+        Write-Log "Warning: ZorTray.exe unavailable; falling back to default browser."
+        if (-not $NoBrowser) { Start-Process $TargetUrl | Out-Null }
+    }
+} elseif (-not $NoBrowser) {
     try {
         Start-Process $TargetUrl | Out-Null
     } catch {

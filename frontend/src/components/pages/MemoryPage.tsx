@@ -20,6 +20,7 @@ export function MemoryPage() {
   const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
 
   const processes = useTelemetry((state) => state.processes);
+  const system = useTelemetry((state) => state.system);
   const mem = snapshot?.memory;
   const total = mem?.totalBytes ?? null;
   const used = mem?.usedBytes ?? null;
@@ -28,6 +29,8 @@ export function MemoryPage() {
   const usedPct = total && used !== null ? (used / total) * 100 : null;
   const cachedPct = total && cached !== null ? (cached / total) * 100 : null;
   const availablePct = total && available !== null ? (available / total) * 100 : null;
+  const speedMts = mem?.configuredSpeedMts ?? system?.configuredSpeedMts ?? mem?.ratedSpeedMts ?? system?.ratedSpeedMts ?? null;
+  const modules = mem?.modules ?? [];
 
   const option = useMemo(() => ({
     animation: false,
@@ -69,19 +72,42 @@ export function MemoryPage() {
           <div className="space-y-2">
             <div className="flex h-3 overflow-hidden rounded-full bg-inset">
               <div className="bg-series-1" style={{ width: `${usedPct ?? 0}%` }} title="Used" />
-              <div className="bg-series-3" style={{ width: `${Math.max(0, (cachedPct ?? 0) - (usedPct ?? 0))}%` }} title="Cached" />
+              <div
+                className="bg-series-3"
+                style={{ width: `${Math.min(Math.max(0, 100 - (usedPct ?? 0)), cachedPct ?? 0)}%` }}
+                title="Standby / Cached"
+              />
             </div>
             <div className="flex flex-wrap gap-4 text-[11px] text-ink-muted">
               <LegendDot color="var(--series-1)" label="Used" value={bytes(used)} />
               <LegendDot color="var(--series-3)" label="Cached" value={bytes(cached)} />
               <LegendDot color="var(--line-strong)" label="Available" value={bytes(available)} />
             </div>
-            <div className="grid grid-cols-2 gap-2 pt-2 text-xs md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 pt-2 text-xs md:grid-cols-5">
               <Stat label="Total" value={bytes(total)} />
-              <Stat label="Committed" value={bytes(mem?.committedBytes ?? null)} />
+              <Stat
+                label="Committed"
+                value={
+                  mem?.commitLimitBytes
+                    ? `${bytes(mem.committedBytes ?? null)} / ${bytes(mem.commitLimitBytes)}`
+                    : bytes(mem?.committedBytes ?? null)
+                }
+              />
               <Stat label="Pressure" value={percent(mem?.pressurePercent ?? null, 1)} />
               <Stat label="Swap total" value={bytes(mem?.swapTotalBytes ?? null)} />
+              <Stat label="Speed" value={speedMts !== null ? `${speedMts} MT/s` : '—'} />
             </div>
+            {modules.length > 0 && (
+              <div className="flex flex-wrap gap-2 border-t border-line pt-2 text-[11px] text-ink-muted">
+                {modules.map((mod, idx) => (
+                  <span key={`${mod.slot ?? 'dimm'}-${idx}`} className="badge tnum">
+                    {[mod.slot, mod.manufacturer, mod.formFactor, bytes(mod.capacityBytes), mod.configuredSpeedMts ? `${mod.configuredSpeedMts} MT/s` : null]
+                      .filter((v) => v && v !== '—')
+                      .join(' · ')}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </Panel>
