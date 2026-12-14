@@ -157,13 +157,19 @@ namespace ZorSentinelTray
             try
             {
                 if (_tray != null) _tray.Visible = false;
-                string stopScript = Path.Combine(_root, "scripts", "stop.ps1");
-                if (File.Exists(stopScript))
+                string rootStop = Path.Combine(_root, "STOP-ZOR.ps1");
+                string legacyStop = Path.Combine(_root, "scripts", "stop.ps1");
+                string stopArgs = File.Exists(rootStop)
+                    ? string.Format("-NoProfile -ExecutionPolicy Bypass -File \"{0}\" -SkipTray", rootStop)
+                    : File.Exists(legacyStop)
+                        ? string.Format("-NoProfile -ExecutionPolicy Bypass -File \"{0}\"", legacyStop)
+                        : null;
+                if (stopArgs != null)
                 {
                     var p = Process.Start(new ProcessStartInfo
                     {
                         FileName = "powershell.exe",
-                        Arguments = string.Format("-NoProfile -ExecutionPolicy Bypass -File \"{0}\"", stopScript),
+                        Arguments = stopArgs,
                         WindowStyle = ProcessWindowStyle.Hidden,
                         CreateNoWindow = true,
                         UseShellExecute = false,
