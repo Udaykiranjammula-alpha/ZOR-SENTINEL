@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" class="h-full">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#F5F5F7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#161617" media="(prefers-color-scheme: dark)" />
+    <title>ZOR Sentinel</title>
+    <script>
+      // Apply the saved appearance before first paint to avoid a flash of the wrong theme.
+      (function () {
+        try {
+          var saved = JSON.parse(localStorage.getItem('zor.ui.v1') || 'null');
+          var mode = saved && saved.state && saved.state.appearance ? saved.state.appearance : 'system';
+          var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', dark);
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body class="h-full">
+    <div id="root" class="h-full"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,127 @@
+import { useMemo } from 'react';
+import { useTelemetry } from '../../lib/store/telemetry';
+import { usePreferences, RANGES } from '../../lib/store/preferences';
+import { Sparkline } from '../charts/Sparkline';
+import { EChart } from '../charts/EChart';
+import { Panel } from '../ui/Panel';
+import { EmptyState } from '../ui/EmptyState';
+import { SegmentedControl } from '../ui/SegmentedControl';
+import { MetricTile } from '../ui/MetricTile';
+import { percent, celsius, number } from '../../lib/format';
+import { useNow } from '../../lib/hooks/useEnvironment';
+
+export function ThermalsPage() {
+  const snapshot = useTelemetry((state) => state.snapshot);
+  const samples = useTelemetry((state) => state.samples);
+  const range = usePreferences((state) => state.range);
+  const setRange = usePreferences((state) => state.setRange);
+  const now = useNow(1000);
+  const rangeSpec = RANGES.find((r) => r.key === range)!;
+  const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
+
+  const sensors = snapshot?.thermal.sensors ?? [];
+  const fans = snapshot?.thermal.fans ?? [];
+
+  const tempOption = useMemo(() => {
+    const cpuSeries = windowSamples.map((s) => s.cpuTemp);
+    const gpuSeries = windowSamples.map((s) => s.gpuTemp);
+    return {
+      animation: false,
+      grid: { left: 36, right: 12, top: 12, bottom: 24 },
+      xAxis: { type: 'category', data: windowSamples.map((s) => new Date(s.t).toLocaleTimeString('en-US', { hour12: false, minute: '2-digit', second: '2-digit' })), axisLabel: { color: 'var(--ink-faint)', fontSize: 10 }, axisLine: { lineStyle: { color: 'var(--line)' } }, axisTick: { show: false } },
+      yAxis: { type: 'value', splitLine: { lineStyle: { color: 'var(--line)', type: 'dashed' } }, axisLabel: { color: 'var(--ink-faint)', fontSize: 10, formatter: '{value}°' } },
+      tooltip: { trigger: 'axis', backgroundColor: 'var(--surface)', borderColor: 'var(--line)', textStyle: { color: 'var(--ink)', fontSize: 11 } },
+      legend: { data: ['CPU', 'GPU'], textStyle: { color: 'var(--ink-muted)', fontSize: 10 }, top: 0, right: 0 },
+      series: [
+        { name: 'CPU', type: 'line', data: cpuSeries, showSymbol: false, lineStyle: { width: 1.5, color: 'var(--series-1)' }, connectNulls: false },
+        { name: 'GPU', type: 'line', data: gpuSeries, showSymbol: false, lineStyle: { width: 1.5, color: 'var(--series-2)' }, connectNulls: false },
+      ],
+    };
+  }, [windowSamples]);
+
+  return (
+    <div className="mx-auto max-w-[1440px] space-y-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-ink">Thermals</h2>
+          <p className="text-xs text-ink-muted">
+            {snapshot?.thermal.throttling === true ? 'Thermal throttling active' : snapshot?.thermal.throttling === false ? 'No throttling' : 'Throttling status unavailable'}
+          </p>
+        </div>
+        <SegmentedControl value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <MetricTile label="CPU package" value={celsius(sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)} spark={<Sparkline data={windowSamples.map((s) => s.cpuTemp)} color="var(--series-1)" height={24} fill />} accent={thermalTone(sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)} />
+        <MetricTile label="GPU" value={celsius(sensors.find((s) => s.kind === 'gpu')?.temperatureC ?? null)} spark={<Sparkline data={windowSamples.map((s) => s.gpuTemp)} color="var(--series-2)" height={24} fill />} accent={thermalTone(sensors.find((s) => s.kind === 'gpu')?.temperatureC ?? null)} />
+        <MetricTile label="Hottest sensor" value={celsius(sensors.length ? Math.max(...sensors.map((s) => s.temperatureC ?? -Infinity)) : null)} />
+        <MetricTile label="Fan speed" value={fans.length ? `${number(fans[0]!.rpm)} RPM` : '—'} hint={fans.length ? `${percent(fans[0]!.percent, 0)} of max` : 'no fans reported'} />
+      </div>
+
+      <Panel title="Temperature over time" subtitle="Degrees Celsius">
+        {windowSamples.length < 2 ? (
+          <EmptyState title="Collecting data" detail="At least two samples are needed." />
+        ) : (
+          <EChart option={tempOption} height={240} />
+        )}
+      </Panel>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Panel title="Sensors" subtitle={`${sensors.length} reported`}>
+          {sensors.length === 0 ? (
+            <EmptyState title="No sensors" detail="The agent did not report thermal sensors." />
+          ) : (
+            <div className="space-y-1.5">
+              {sensors.map((sensor) => (
+                <div key={sensor.id} className="flex items-center justify-between gap-3 rounded-control border border-line bg-inset px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-medium text-ink">{sensor.label}</p>
+                    <p className="text-[10px] text-ink-muted">{sensor.kind}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className={`tnum text-sm font-semibold ${thermalColor(sensor.temperatureC)}`}>{celsius(sensor.temperatureC)}</p>
+                    <p className="text-[10px] text-ink-faint tnum">{sensor.criticalC !== null ? `limit ${sensor.criticalC.toFixed(0)}°C` : ''}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+
+        <Panel title="Fans" subtitle={`${fans.length} reported`}>
+          {fans.length === 0 ? (
+            <EmptyState title="No fans" detail="The agent did not report fan speeds." />
+          ) : (
+            <div className="space-y-2.5">
+              {fans.map((fan) => (
+                <div key={fan.id}>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-ink">{fan.label}</span>
+                    <span className="text-xs tnum text-ink-muted">{number(fan.rpm)} RPM</span>
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-inset">
+                    <div className="h-full rounded-full bg-series-1" style={{ width: `${fan.percent ?? (fan.maxRpm ? ((fan.rpm ?? 0) / (fan.maxRpm ?? 1)) * 100 : 0)}%` }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function thermalTone(value: number | null): 'ok' | 'warn' | 'bad' | null {
+  if (value === null) return null;
+  if (value >= 90) return 'bad';
+  if (value >= 75) return 'warn';
+  return 'ok';
+}
+
+function thermalColor(value: number | null): string {
+  if (value === null) return 'text-ink-faint';
+  if (value >= 90) return 'text-bad';
+  if (value >= 75) return 'text-warn';
+  return 'text-ink';
+}

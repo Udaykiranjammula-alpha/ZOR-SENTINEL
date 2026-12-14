@@ -1,0 +1,101 @@
+import { useMemo } from 'react';
+import { useTelemetry } from '../../lib/store/telemetry';
+import { usePreferences, RANGES } from '../../lib/store/preferences';
+import { EChart } from '../charts/EChart';
+import { Panel } from '../ui/Panel';
+import { EmptyState } from '../ui/EmptyState';
+import { SegmentedControl } from '../ui/SegmentedControl';
+import { percent, bytes, rate } from '../../lib/format';
+import { useNow } from '../../lib/hooks/useEnvironment';
+
+export function StoragePage() {
+  const snapshot = useTelemetry((state) => state.snapshot);
+  const samples = useTelemetry((state) => state.samples);
+  const range = usePreferences((state) => state.range);
+  const setRange = usePreferences((state) => state.setRange);
+  const now = useNow(1000);
+  const rangeSpec = RANGES.find((r) => r.key === range)!;
+  const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
+
+  const volumes = snapshot?.storage ?? [];
+
+  const throughputOption = useMemo(() => ({
+    animation: false,
+    grid: { left: 48, right: 12, top: 12, bottom: 24 },
+    xAxis: { type: 'category', data: windowSamples.map((s) => new Date(s.t).toLocaleTimeString('en-US', { hour12: false, minute: '2-digit', second: '2-digit' })), axisLabel: { color: 'var(--ink-faint)', fontSize: 10 }, axisLine: { lineStyle: { color: 'var(--line)' } }, axisTick: { show: false } },
+    yAxis: { type: 'value', splitLine: { lineStyle: { color: 'var(--line)', type: 'dashed' } }, axisLabel: { color: 'var(--ink-faint)', fontSize: 10, formatter: (v: number) => bytes(v) + '/s' } },
+    tooltip: { trigger: 'axis', backgroundColor: 'var(--surface)', borderColor: 'var(--line)', textStyle: { color: 'var(--ink)', fontSize: 11 } },
+    legend: { data: ['Read', 'Write'], textStyle: { color: 'var(--ink-muted)', fontSize: 10 }, top: 0, right: 0 },
+    series: [
+      { name: 'Read', type: 'line', data: windowSamples.map((s) => s.read), showSymbol: false, lineStyle: { width: 1.5, color: 'var(--series-1)' }, connectNulls: false },
+      { name: 'Write', type: 'line', data: windowSamples.map((s) => s.write), showSymbol: false, lineStyle: { width: 1.5, color: 'var(--series-2)' }, connectNulls: false },
+    ],
+  }), [windowSamples]);
+
+  return (
+    <div className="mx-auto max-w-[1440px] space-y-4 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-ink">Storage</h2>
+          <p className="text-xs text-ink-muted">{volumes.length} volume(s) reported</p>
+        </div>
+        <SegmentedControl value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+      </div>
+
+      {volumes.length === 0 && (
+        <EmptyState title="No storage devices" detail="The agent did not report any volumes." />
+      )}
+
+      <div className="space-y-3">
+        {volumes.map((vol) => {
+          const used = vol.totalBytes !== null && vol.freeBytes !== null ? vol.totalBytes - vol.freeBytes : null;
+          const pct = used !== null && vol.totalBytes ? (used / vol.totalBytes) * 100 : null;
+          return (
+            <div key={vol.id} className="surface-card p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm font-medium text-ink">{vol.label}</p>
+                  <p className="text-[11px] text-ink-muted">{vol.mount} · {vol.fsType ?? 'unknown filesystem'}{vol.isSystem ? ' · system' : ''}</p>
+                </div>
+                <div className="text-right text-[11px] text-ink-muted">
+                  <p className="tnum">{bytes(vol.freeBytes)} free</p>
+                  <p className="tnum">{percent(vol.healthPercent, 0)} health</p>
+                </div>
+              </div>
+              <div className="mt-3 h-2 overflow-hidden rounded-full bg-inset">
+                <div className="h-full rounded-full bg-series-1" style={{ width: `${pct ?? 0}%` }} />
+              </div>
+              <div className="mt-1.5 flex flex-wrap justify-between gap-2 text-[10px] text-ink-faint tnum">
+                <span>{bytes(used)} used</span>
+                <span>{bytes(vol.totalBytes)} total</span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Stat label="Read" value={rate(vol.readBytesPerSecond)} />
+                <Stat label="Write" value={rate(vol.writeBytesPerSecond)} />
+                <Stat label="Temperature" value={vol.temperatureC !== null ? `${vol.temperatureC.toFixed(0)}°C` : '—'} />
+                <Stat label="Health" value={vol.healthPercent !== null ? `${vol.healthPercent.toFixed(0)}%` : '—'} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <Panel title="Throughput over time" subtitle="Bytes per second">
+        {windowSamples.length < 2 ? (
+          <EmptyState title="Collecting data" detail="At least two samples are needed." />
+        ) : (
+          <EChart option={throughputOption} height={220} />
+        )}
+      </Panel>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="text-[10px] font-medium text-ink-muted">{label}</p>
+      <p className="mt-0.5 text-sm font-semibold tnum text-ink">{value}</p>
+    </div>
+  );
+}

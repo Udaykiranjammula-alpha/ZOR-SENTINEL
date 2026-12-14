@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+vendor/lhm/*.nupkg
+vendor/lhm/extracted/
+*.db
+*.db-wal
+*.db-shm
+*.log

@@ -1,0 +1,38 @@
+# Python / Backend
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+backend/vendor/lhm/*.nupkg
+backend/vendor/lhm/*.zip
+backend/vendor/lhm/extracted/
+backend/sensor_bridge/bin/*.exe
+backend/sensor_bridge/bin/*.dll
+backend/sensor_bridge/bin/*.config
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+*.local
+
+# Runtime Data / Secrets / Logs
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.pid
+data/logs/
+*.log
+.env
+.env.*
+!.env.example
+
+# Tauri / Rust build outputs
+src-tauri/target/
+
+# OS / Editor noise
+.DS_Store
+Thumbs.db
