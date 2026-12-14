@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import platform
 import time
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import psutil
 
@@ -29,6 +29,15 @@ class CpuCollector(BaseCollector[CpuTelemetry]):
         self._thermal_hint_provider = thermal_hint_provider
         self._primed = False
         self._last_sample_mono: Optional[float] = None
+        self._last_total_times: Optional[Any] = None
+        self._last_percpu_times: Optional[List[Any]] = None
+        self._last_valid_usage: Tuple[float, float, float, float, List[float]] = (
+            0.0,
+            0.0,
+            0.0,
+            100.0,
+            [],
+        )
         self._last_ctx_switches: Optional[int] = None
         self._last_interrupts: Optional[int] = None
         self._static_info_loaded = False
@@ -41,8 +50,8 @@ class CpuCollector(BaseCollector[CpuTelemetry]):
 
     def _prime_psutil(self) -> None:
         if not self._primed:
-            psutil.cpu_percent(interval=None, percpu=True)
-            psutil.cpu_times_percent(interval=None)
+            self._last_total_times = psutil.cpu_times(percpu=False)
+            self._last_percpu_times = list(psutil.cpu_times(percpu=True))
             stats = psutil.cpu_stats()
             self._last_ctx_switches = int(stats.ctx_switches)
             self._last_interrupts = int(stats.interrupts)
@@ -139,14 +148,50 @@ class CpuCollector(BaseCollector[CpuTelemetry]):
         elapsed = (now - self._last_sample_mono) if self._last_sample_mono else 0.0
         self._last_sample_mono = now
 
-        per_core = [round(max(0.0, min(100.0, float(v))), 2) for v in psutil.cpu_percent(interval=None, percpu=True)]
-        times_pct = psutil.cpu_times_percent(interval=None)
-        user_pct = round(max(0.0, min(100.0, float(getattr(times_pct, "user", 0.0)))), 2)
-        sys_pct = round(max(0.0, min(100.0, float(getattr(times_pct, "system", 0.0)))), 2)
-        idle_pct = round(max(0.0, min(100.0, float(getattr(times_pct, "idle", 0.0)))), 2)
-        total_pct = round(max(0.0, min(100.0, 100.0 - idle_pct)), 2)
+        raw_times = psutil.cpu_times(percpu=False)
+        raw_percpu = psutil.cpu_times(percpu=True)
 
-        raw_times = psutil.cpu_times()
+        prev_tot = self._last_total_times
+        d_total = (sum(raw_times) - sum(prev_tot)) if prev_tot is not None else 0.0
+
+        # Compute percentages from private cumulative counter deltas so rapid/concurrent polls
+        # cannot zero-delta invert (100 - 0.0 = 100%) via psutil's shared global state.
+        if prev_tot is not None and d_total > 0.05:
+            d_user = max(0.0, float(raw_times.user) - float(prev_tot.user))
+            d_sys = max(0.0, float(raw_times.system) - float(prev_tot.system))
+            d_idle = max(0.0, float(raw_times.idle) - float(prev_tot.idle))
+            d_busy = max(0.0, d_total - d_idle)
+
+            total_pct = round(max(0.0, min(100.0, (d_busy / d_total) * 100.0)), 2)
+            user_pct = round(max(0.0, min(100.0, (d_user / d_total) * 100.0)), 2)
+            sys_pct = round(max(0.0, min(100.0, (d_sys / d_total) * 100.0)), 2)
+            idle_pct = round(max(0.0, min(100.0, (d_idle / d_total) * 100.0)), 2)
+
+            prev_cores = self._last_percpu_times or []
+            per_core: List[float] = []
+            prev_valid_cores = self._last_valid_usage[4]
+            for idx, core_times in enumerate(raw_percpu):
+                if idx < len(prev_cores):
+                    c_prev = prev_cores[idx]
+                    cd_tot = sum(core_times) - sum(c_prev)
+                    if cd_tot > 0.005:
+                        cd_busy = max(0.0, cd_tot - (float(core_times.idle) - float(c_prev.idle)))
+                        per_core.append(round(max(0.0, min(100.0, (cd_busy / cd_tot) * 100.0)), 2))
+                    elif idx < len(prev_valid_cores):
+                        per_core.append(prev_valid_cores[idx])
+                    else:
+                        per_core.append(0.0)
+                else:
+                    per_core.append(0.0)
+
+            self._last_total_times = raw_times
+            self._last_percpu_times = list(raw_percpu)
+            self._last_valid_usage = (total_pct, user_pct, sys_pct, idle_pct, per_core)
+        else:
+            total_pct, user_pct, sys_pct, idle_pct, per_core = self._last_valid_usage
+            if not per_core:
+                per_core = [0.0 for _ in raw_percpu]
+
         cpu_times = CpuTimesSeconds(
             user=round(float(raw_times.user), 2),
             system=round(float(raw_times.system), 2),

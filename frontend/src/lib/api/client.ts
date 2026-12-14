@@ -8,6 +8,7 @@
 
 import type {
   AlertEntry,
+  AuditEntry,
   AuthSession,
   AuthStatus,
   Capabilities,
@@ -28,6 +29,7 @@ import {
   normalizeProcesses,
   normalizeSnapshot,
 } from './normalize';
+import { defaultBaseUrl } from '../store/preferences';
 
 export type ApiErrorKind = 'network' | 'timeout' | 'auth' | 'forbidden' | 'unsupported' | 'server' | 'contract' | 'notfound';
 
@@ -65,6 +67,7 @@ export const ENDPOINTS = {
   processes: '/api/v1/processes',
   network: '/api/v1/network',
   settings: '/api/v1/settings',
+  audit: '/api/v1/audit',
   challenge: '/api/v1/commands/challenge',
   shutdown: '/api/v1/system/shutdown',
   restart: '/api/v1/system/restart',
@@ -74,11 +77,12 @@ export const ENDPOINTS = {
 export interface ClientConfig {
   baseUrl: string;
   token: string | null;
+  csrfToken?: string | null;
 }
 
 export function normalizeBaseUrl(input: string): string {
   const trimmed = input.trim();
-  if (trimmed === '') return 'http://127.0.0.1:8765';
+  if (trimmed === '') return defaultBaseUrl();
   const withScheme = /^[a-z]+:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`;
   return withScheme.replace(/\/+$/, '');
 }
@@ -89,7 +93,7 @@ export function websocketUrl(baseUrl: string, path: string): string {
   return new URL(base + cleanPath).toString();
 }
 
-let config: ClientConfig = { baseUrl: 'http://127.0.0.1:8765', token: null };
+let config: ClientConfig = { baseUrl: defaultBaseUrl(), token: null, csrfToken: null };
 
 export function configureClient(next: Partial<ClientConfig>): void {
   config = { ...config, ...next };
@@ -144,7 +148,11 @@ async function request(path: string, options: RequestOptions = {}): Promise<unkn
 
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (config.token) headers.Authorization = `Bearer ${config.token}`;
+  if (config.token) {
+    headers.Authorization = `Bearer ${config.token}`;
+  } else if (config.csrfToken && method !== 'GET') {
+    headers['X-CSRF-Token'] = config.csrfToken;
+  }
 
   try {
     const response = await fetch(normalizeBaseUrl(config.baseUrl) + path, {
@@ -271,7 +279,9 @@ export const api = {
       await request(ENDPOINTS.authLogin, { method: 'POST', body: { username, password }, timeoutMs: 10000 }),
       'login',
     );
-    return readSession(raw);
+    const sess = readSession(raw);
+    config = { ...config, csrfToken: sess.csrfToken };
+    return sess;
   },
 
   async setup(username: string, password: string): Promise<AuthSession> {
@@ -279,11 +289,14 @@ export const api = {
       await request(ENDPOINTS.authSetup, { method: 'POST', body: { username, password }, timeoutMs: 10000 }),
       'setup',
     );
-    return readSession(raw);
+    const sess = readSession(raw);
+    config = { ...config, csrfToken: sess.csrfToken };
+    return sess;
   },
 
   async logout(): Promise<void> {
     await request(ENDPOINTS.authLogout, { method: 'POST' });
+    config = { ...config, csrfToken: null };
   },
 
   async system(signal?: AbortSignal): Promise<SystemInfo> {
@@ -469,16 +482,20 @@ export const api = {
     return { items, total: integer(pagination, 'total_items') ?? items.length };
   },
 
-  async networkConnections(params: { page?: number; pageSize?: number; search?: string } = {}): Promise<{
+  async networkConnections(
+    params: { page?: number; pageSize?: number; search?: string; protocol?: 'all' | 'tcp' | 'udp' } = {},
+    signal?: AbortSignal,
+  ): Promise<{
     connections: NetworkConnection[];
     total: number;
   }> {
     const suffix = query({
       page: params.page ?? 1,
       page_size: params.pageSize ?? 50,
+      protocol: params.protocol && params.protocol !== 'all' ? params.protocol : undefined,
       search: params.search,
     });
-    const raw = asRecord(await request(ENDPOINTS.network + suffix, { timeoutMs: 12000 }), 'network');
+    const raw = asRecord(await request(ENDPOINTS.network + suffix, { signal, timeoutMs: 12000 }), 'network');
     const connections = list(raw['connections']).map((item): NetworkConnection | null => {
       if (typeof item !== 'object' || item === null) return null;
       const record = item as Record<string, unknown>;
@@ -496,6 +513,42 @@ export const api = {
     }).filter((item): item is NetworkConnection => item !== null);
     const pagination = asRecord(raw['connections_pagination'] ?? {}, 'network.pagination');
     return { connections, total: integer(pagination, 'total_items') ?? connections.length };
+  },
+
+  async audit(params: { page?: number; pageSize?: number } = {}, signal?: AbortSignal): Promise<{
+    items: AuditEntry[];
+    total: number;
+  }> {
+    const suffix = query({
+      page: params.page ?? 1,
+      page_size: params.pageSize ?? 25,
+    });
+    const raw = asRecord(await request(ENDPOINTS.audit + suffix, { signal }), 'audit');
+    const items = list(raw['items'])
+      .map((item): AuditEntry | null => {
+        if (typeof item !== 'object' || item === null) return null;
+        const record = item as Record<string, unknown>;
+        const id = integer(record, 'id');
+        const action = text(record, 'action');
+        if (id === null || !action) return null;
+        const outcomeRaw = text(record, 'outcome');
+        const outcome: AuditEntry['outcome'] =
+          outcomeRaw === 'denied' || outcomeRaw === 'failed' ? outcomeRaw : 'success';
+        const detailsRaw = record['details'];
+        return {
+          id,
+          timestamp: text(record, 'timestamp_utc') ?? '',
+          actor: text(record, 'actor'),
+          clientIp: text(record, 'client_ip'),
+          action,
+          target: text(record, 'target'),
+          outcome,
+          details: typeof detailsRaw === 'object' && detailsRaw !== null ? (detailsRaw as Record<string, unknown>) : {},
+        };
+      })
+      .filter((item): item is AuditEntry => item !== null);
+    const pagination = asRecord(raw['pagination'] ?? {}, 'audit.pagination');
+    return { items, total: integer(pagination, 'total_items') ?? items.length };
   },
 
   async settings(signal?: AbortSignal): Promise<UserSettings> {

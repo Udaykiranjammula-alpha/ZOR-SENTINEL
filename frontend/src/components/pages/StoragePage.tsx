@@ -5,7 +5,7 @@ import { EChart } from '../charts/EChart';
 import { Panel } from '../ui/Panel';
 import { EmptyState } from '../ui/EmptyState';
 import { SegmentedControl } from '../ui/SegmentedControl';
-import { percent, bytes, rate } from '../../lib/format';
+import { percent, bytes, rate, number } from '../../lib/format';
 import { useNow } from '../../lib/hooks/useEnvironment';
 
 export function StoragePage() {
@@ -18,6 +18,7 @@ export function StoragePage() {
   const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
 
   const volumes = snapshot?.storage ?? [];
+  const physicalDisks = snapshot?.physicalDisks ?? [];
 
   const throughputOption = useMemo(() => ({
     animation: false,
@@ -37,13 +38,65 @@ export function StoragePage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-ink">Storage</h2>
-          <p className="text-xs text-ink-muted">{volumes.length} volume(s) reported</p>
+          <p className="text-xs text-ink-muted">
+            {physicalDisks.length > 0 ? `${physicalDisks.length} physical disk(s) · ` : ''}
+            {volumes.length} volume(s) reported
+          </p>
         </div>
         <SegmentedControl value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
       </div>
 
-      {volumes.length === 0 && (
-        <EmptyState title="No storage devices" detail="The agent did not report any volumes." />
+      {volumes.length === 0 && physicalDisks.length === 0 && (
+        <EmptyState title="No storage devices" detail="The agent did not report any disks or volumes." />
+      )}
+
+      {physicalDisks.length > 0 && (
+        <Panel title="Physical disks" subtitle={`${physicalDisks.length} drive(s)`}>
+          <div className="space-y-3">
+            {physicalDisks.map((disk) => (
+              <div key={disk.diskId} className="rounded-control border border-line bg-inset p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-medium text-ink">{disk.model}</p>
+                    <p className="text-[11px] text-ink-muted">
+                      {disk.mediaType}
+                      {disk.busType ? ` · ${disk.busType}` : ''}
+                      {disk.driveLetters.length > 0 ? ` · ${disk.driveLetters.join(', ')}` : ''}
+                      {disk.sizeBytes !== null ? ` · ${bytes(disk.sizeBytes)}` : ''}
+                    </p>
+                  </div>
+                  <span
+                    className={`badge ${
+                      disk.healthStatus === 'healthy'
+                        ? 'ok'
+                        : disk.healthStatus === 'warning'
+                          ? 'warn'
+                          : disk.healthStatus === 'unhealthy'
+                            ? 'bad'
+                            : ''
+                    }`}
+                  >
+                    {disk.healthStatus}
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-5">
+                  <Stat label="Read" value={rate(disk.readBytesPerSecond)} />
+                  <Stat label="Write" value={rate(disk.writeBytesPerSecond)} />
+                  <Stat
+                    label="IOPS"
+                    value={
+                      disk.readIops !== null || disk.writeIops !== null
+                        ? `${number(disk.readIops ?? 0)} / ${number(disk.writeIops ?? 0)}`
+                        : '—'
+                    }
+                  />
+                  <Stat label="Active" value={percent(disk.activeTimePercent, 0)} />
+                  <Stat label="Temperature" value={disk.temperatureC !== null ? `${disk.temperatureC.toFixed(0)}°C` : '—'} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </Panel>
       )}
 
       <div className="space-y-3">

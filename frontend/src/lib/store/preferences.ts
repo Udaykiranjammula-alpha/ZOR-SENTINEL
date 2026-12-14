@@ -4,6 +4,25 @@ import { persist } from 'zustand/middleware';
 export type Appearance = 'system' | 'light' | 'dark';
 export type RangeKey = '5m' | '15m' | '1h' | '6h' | '24h';
 
+/**
+ * Resolve default backend origin automatically:
+ * - Unified production origin (`http://127.0.0.1:8765` or `https://<pc>.<tailnet>.ts.net`) uses same-origin.
+ * - Vite dev/preview ports (`5173`, `4173`) and Tauri shell target `http://127.0.0.1:8765`.
+ */
+export function defaultBaseUrl(): string {
+  if (typeof window === 'undefined' || !window.location) return 'http://127.0.0.1:8765';
+  const { protocol, hostname, port, origin } = window.location;
+  if (
+    (protocol === 'http:' || protocol === 'https:') &&
+    hostname !== 'tauri.localhost' &&
+    port !== '5173' &&
+    port !== '4173'
+  ) {
+    return origin;
+  }
+  return 'http://127.0.0.1:8765';
+}
+
 export const RANGES: Array<{ key: RangeKey; label: string; seconds: number; intervalSeconds: number }> = [
   { key: '5m', label: '5 min', seconds: 300, intervalSeconds: 1 },
   { key: '15m', label: '15 min', seconds: 900, intervalSeconds: 2 },
@@ -40,7 +59,7 @@ export const usePreferences = create<PreferencesState>()(
       appearance: 'system',
       sidebarCollapsed: false,
       reduceMotion: false,
-      baseUrl: 'http://127.0.0.1:8765',
+      baseUrl: defaultBaseUrl(),
       token: '',
       websocketPath: '/ws/v1/telemetry',
       staleAfterSeconds: 6,
@@ -78,6 +97,19 @@ export const usePreferences = create<PreferencesState>()(
         range: state.range,
         showLocalRules: state.showLocalRules,
       }),
+      onRehydrateStorage: () => (state) => {
+        if (!state || typeof window === 'undefined' || !window.location) return;
+        const { hostname, protocol } = window.location;
+        const isRemoteOrigin =
+          (protocol === 'http:' || protocol === 'https:') &&
+          hostname !== '127.0.0.1' &&
+          hostname !== 'localhost' &&
+          hostname !== 'tauri.localhost';
+        // Never allow a remote mobile browser to point at the phone's own localhost
+        if (isRemoteOrigin && /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(state.baseUrl)) {
+          state.setConnection({ baseUrl: defaultBaseUrl() });
+        }
+      },
     },
   ),
 );

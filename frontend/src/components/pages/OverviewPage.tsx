@@ -64,7 +64,13 @@ export function OverviewPage() {
             <MetricTile
               label="GPU"
               value={snapshot.gpu && snapshot.gpu.adapters.length ? percent(snapshot.gpu.adapters[0]!.utilizationPercent, 0) : '—'}
-              hint={snapshot.gpu ? snapshot.gpu.adapters[0]?.name ?? 'GPU' : 'No GPU reported'}
+              hint={
+                snapshot.gpu?.adapters[0]?.powerState === 'sleeping'
+                  ? `${snapshot.gpu.adapters[0].name} · Sleeping`
+                  : snapshot.gpu
+                    ? snapshot.gpu.adapters[0]?.name ?? 'GPU'
+                    : 'No GPU reported'
+              }
               spark={<Sparkline data={samples.map((s) => s.gpu)} color="var(--series-2)" height={28} fill />}
               accent={tone(snapshot.gpu?.adapters[0]?.utilizationPercent ?? null, 80, 92)}
             />

@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { PlugZap, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { api, configureClient, currentConfig, errorMessage } from '../../lib/api/client';
 import type { Appearance } from '../../lib/store/preferences';
-import { usePreferences } from '../../lib/store/preferences';
+import { defaultBaseUrl, usePreferences } from '../../lib/store/preferences';
 import { useConnection } from '../../lib/store/telemetry';
 import { Button } from '../ui/Button';
 import { Panel } from '../ui/Panel';
@@ -11,7 +11,7 @@ import { Switch } from '../ui/Switch';
 import { SegmentedControl } from '../ui/SegmentedControl';
 
 const DEFAULTS = {
-  baseUrl: 'http://127.0.0.1:8765',
+  baseUrl: defaultBaseUrl(),
   websocketPath: '/ws/v1/telemetry',
   staleAfterSeconds: 6,
   processRefreshSeconds: 5,
@@ -51,6 +51,13 @@ export function SettingsPage() {
   const [authNote, setAuthNote] = useState<string | null>(null);
   const [signedInAs, setSignedInAs] = useState<string | null>(null);
 
+  const [agentRetention, setAgentRetention] = useState('30');
+  const [agentFastMs, setAgentFastMs] = useState('1000');
+  const [agentProcMs, setAgentProcMs] = useState('3000');
+  const [agentBatMs, setAgentBatMs] = useState('5000');
+  const [agentSaving, setAgentSaving] = useState(false);
+  const [agentNote, setAgentNote] = useState<string | null>(null);
+
   const healthQuery = useQuery({
     queryKey: ['health', baseUrl, token],
     queryFn: ({ signal }) => api.health(signal),
@@ -64,6 +71,42 @@ export function SettingsPage() {
     staleTime: 30000,
     retry: 0,
   });
+
+  const agentSettingsQuery = useQuery({
+    queryKey: ['agent-settings', baseUrl, token],
+    queryFn: ({ signal }) => api.settings(signal),
+    enabled: token !== '' || authStatusQuery.data?.authenticated === true,
+    staleTime: 30000,
+    retry: 0,
+  });
+
+  useEffect(() => {
+    if (!agentSettingsQuery.data) return;
+    const s = agentSettingsQuery.data;
+    if (s.retentionDays !== null) setAgentRetention(String(s.retentionDays));
+    if (s.fastIntervalMs !== null) setAgentFastMs(String(s.fastIntervalMs));
+    if (s.processesIntervalMs !== null) setAgentProcMs(String(s.processesIntervalMs));
+    if (s.batteryIntervalMs !== null) setAgentBatMs(String(s.batteryIntervalMs));
+  }, [agentSettingsQuery.data]);
+
+  const saveAgentSettings = async () => {
+    setAgentSaving(true);
+    setAgentNote(null);
+    try {
+      await api.patchSettings({
+        retention_days: Math.min(365, Math.max(1, Number(agentRetention) || 30)),
+        fast_interval_ms: Math.min(10000, Math.max(500, Number(agentFastMs) || 1000)),
+        processes_interval_ms: Math.min(30000, Math.max(1000, Number(agentProcMs) || 3000)),
+        battery_interval_ms: Math.min(60000, Math.max(2000, Number(agentBatMs) || 5000)),
+      });
+      setAgentNote('Agent retention and polling intervals updated.');
+      await agentSettingsQuery.refetch();
+    } catch (error) {
+      setAgentNote(errorMessage(error));
+    } finally {
+      setAgentSaving(false);
+    }
+  };
 
   const saveConnection = () => {
     setConnection({
@@ -322,12 +365,15 @@ export function SettingsPage() {
                   Create administrator
                 </Button>
               )}
-              {token !== '' && (
+              {(token !== '' || authStatus?.authenticated) && (
                 <Button type="button" size="sm" variant="ghost" disabled={authBusy} onClick={() => void signOut()}>
                   Sign out
                 </Button>
               )}
             </div>
+            {authStatus?.setupAllowed && !authStatus.initialized && password.length > 0 && password.length < 10 && (
+              <p className="text-[11px] text-warn">Administrator password must be at least 10 characters.</p>
+            )}
             {authNote && <p className="text-[11px] text-ink-muted">{authNote}</p>}
           </form>
 
@@ -357,6 +403,68 @@ export function SettingsPage() {
             </p>
           </div>
         </div>
+      </Panel>
+
+      <Panel title="Agent configuration" subtitle="SQLite retention and collector cadence">
+        {agentSettingsQuery.isSuccess ? (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+              <Field label="Retention" hint="1..365 days">
+                <input
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={agentRetention}
+                  onChange={(event) => setAgentRetention(event.target.value)}
+                  className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong tnum"
+                />
+              </Field>
+              <Field label="Fast interval" hint="500..10000 ms">
+                <input
+                  type="number"
+                  min={500}
+                  max={10000}
+                  step={100}
+                  value={agentFastMs}
+                  onChange={(event) => setAgentFastMs(event.target.value)}
+                  className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong tnum"
+                />
+              </Field>
+              <Field label="Processes interval" hint="1000..30000 ms">
+                <input
+                  type="number"
+                  min={1000}
+                  max={30000}
+                  step={500}
+                  value={agentProcMs}
+                  onChange={(event) => setAgentProcMs(event.target.value)}
+                  className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong tnum"
+                />
+              </Field>
+              <Field label="Battery interval" hint="2000..60000 ms">
+                <input
+                  type="number"
+                  min={2000}
+                  max={60000}
+                  step={500}
+                  value={agentBatMs}
+                  onChange={(event) => setAgentBatMs(event.target.value)}
+                  className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong tnum"
+                />
+              </Field>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button size="sm" onClick={() => void saveAgentSettings()} disabled={agentSaving} iconLeft={<Save size={12} />}>
+                {agentSaving ? 'Saving…' : 'Save agent settings'}
+              </Button>
+              {agentNote && <span className="text-[11px] text-ink-muted">{agentNote}</span>}
+            </div>
+          </div>
+        ) : (
+          <p className="text-[11px] text-ink-muted">
+            Sign in to view or update host retention and polling intervals.
+          </p>
+        )}
       </Panel>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

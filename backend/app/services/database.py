@@ -405,9 +405,9 @@ class DatabaseService:
                     FROM {table}
                     WHERE bucket_epoch BETWEEN ? AND ?
                     ORDER BY bucket_epoch ASC
-                    LIMIT ?
+                    LIMIT 50000
                     """,
-                    (from_epoch, to_epoch, limit),
+                    (from_epoch, to_epoch),
                 ).fetchall()
                 points = [HistoryPoint(**dict(r)) for r in rows]
 
@@ -434,7 +434,14 @@ class DatabaseService:
                                 battery_percent_avg=tup[15],
                             )
                         )
-                        points = points[-limit:]
+
+                # Evenly downsample when matching points exceed requested limit so full range stays covered
+                if len(points) > limit:
+                    if limit <= 1:
+                        points = points[-1:]
+                    else:
+                        step = (len(points) - 1) / (limit - 1)
+                        points = [points[round(i * step)] for i in range(limit)]
 
         agg_specs = [
             ("cpu_util_percent", "cpu_util_avg", "%"),

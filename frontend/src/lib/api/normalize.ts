@@ -10,6 +10,7 @@
 import type {
   BatterySample,
   CpuSample,
+  GpuProcessUsage,
   GpuSample,
   HistoryAggregate,
   HistoryResponse,
@@ -17,6 +18,7 @@ import type {
   MemorySample,
   NetworkInterface,
   NetworkSample,
+  PhysicalDiskInfo,
   ProcessEntry,
   StorageTotals,
   StorageVolume,
@@ -155,6 +157,17 @@ export function normalizeGpu(raw: unknown): GpuSample | null {
     const name = str(item, 'name', 'model');
     if (!name) return null;
     const type = str(item, 'gpu_type', 'type');
+    const processes = readArray<GpuProcessUsage>(pick(item, 'processes') ?? [], (procItem) => {
+      if (!isRecord(procItem)) return null;
+      const pid = num(procItem, 'pid');
+      if (pid === null) return null;
+      return {
+        pid,
+        name: str(procItem, 'name'),
+        usedVramBytes: num(procItem, 'used_vram_bytes', 'usedVramBytes'),
+        type: str(procItem, 'type'),
+      };
+    });
     return {
       id: str(item, 'id') ?? `gpu-${index}`,
       name,
@@ -165,8 +178,14 @@ export function normalizeGpu(raw: unknown): GpuSample | null {
       memoryTotalBytes: num(item, 'vram_total_bytes', 'memoryTotalBytes', 'vramTotal', 'memoryTotal'),
       temperatureC: num(item, 'temperature_c', 'temperatureC', 'temperature'),
       coreClockMhz: num(item, 'clock_graphics_mhz', 'coreClockMhz', 'clockMhz', 'clock'),
+      memoryClockMhz: num(item, 'clock_memory_mhz', 'memoryClockMhz'),
+      powerDrawWatts: num(item, 'power_draw_w', 'powerDrawWatts'),
+      powerLimitWatts: num(item, 'power_limit_w', 'powerLimitWatts'),
       fanRpm: num(item, 'fan_speed_rpm', 'fanRpm'),
+      fanPercent: num(item, 'fan_speed_percent', 'fanPercent'),
+      powerState: str(item, 'power_state', 'powerState'),
       dedicated: type === 'integrated' || type === 'virtual' ? false : true,
+      processes,
     };
   });
   return adapters.length > 0 ? { adapters } : null;
@@ -210,6 +229,41 @@ export function normalizeStorage(raw: unknown): StorageVolume[] {
       temperatureC: num(item, 'temperature_c', 'temperatureC', 'temperature'),
       healthPercent: num(item, 'health_percent', 'healthPercent', 'health'),
       isSystem: isSystem ?? (index === 0 && driveType === 'fixed'),
+    };
+  });
+}
+
+export function normalizePhysicalDisks(raw: unknown): PhysicalDiskInfo[] {
+  const source =
+    isRecord(raw) && Array.isArray(pick(raw, 'physical_disks'))
+      ? (pick(raw, 'physical_disks') as unknown[])
+      : [];
+  return readArray(source, (item, index) => {
+    if (!isRecord(item)) return null;
+    const healthRaw = str(item, 'health_status');
+    const healthStatus: PhysicalDiskInfo['healthStatus'] =
+      healthRaw === 'healthy' || healthRaw === 'warning' || healthRaw === 'unhealthy'
+        ? healthRaw
+        : 'unavailable';
+    const lettersRaw = pick(item, 'drive_letters');
+    const driveLetters = Array.isArray(lettersRaw)
+      ? lettersRaw.filter((entry): entry is string => typeof entry === 'string')
+      : [];
+    return {
+      diskId: str(item, 'disk_id') ?? String(index),
+      model: str(item, 'model') ?? `Disk ${index}`,
+      mediaType: str(item, 'media_type') ?? 'Unknown',
+      busType: str(item, 'bus_type'),
+      sizeBytes: num(item, 'size_bytes'),
+      readBytesPerSecond: num(item, 'read_bytes_per_sec'),
+      writeBytesPerSecond: num(item, 'write_bytes_per_sec'),
+      readIops: num(item, 'read_iops'),
+      writeIops: num(item, 'write_iops'),
+      activeTimePercent: num(item, 'active_time_percent'),
+      temperatureC: num(item, 'temperature_c'),
+      healthStatus,
+      smartAvailable: readBoolean(item['smart_available']) ?? false,
+      driveLetters,
     };
   });
 }
@@ -311,6 +365,9 @@ export function normalizeThermal(raw: unknown, cpuRaw?: unknown): ThermalSample 
     sensors,
     fans,
     throttling: bool(cpuRecord, 'thermal_throttling') ?? bool(record, 'throttling'),
+    lhmError: str(record, 'lhm_error'),
+    lhmAvailable: readBoolean(record['lhm_available']) ?? undefined,
+    lhmElevated: readBoolean(record['lhm_elevated']) ?? undefined,
   };
 }
 
@@ -424,6 +481,7 @@ export function normalizeSnapshot(raw: unknown): TelemetrySnapshot {
     gpu: normalizeGpu(pick(record, 'gpus', 'gpu', 'graphics')),
     memory: normalizeMemory(memoryRaw),
     storage: normalizeStorage(storageRaw),
+    physicalDisks: normalizePhysicalDisks(storageRaw),
     storageTotals: normalizeStorageTotals(storageRaw),
     network: normalizeNetwork(pick(record, 'network')),
     thermal: normalizeThermal(pick(record, 'thermals', 'thermal', 'temperatures'), cpuRaw),

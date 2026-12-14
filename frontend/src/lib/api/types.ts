@@ -38,6 +38,13 @@ export interface CpuSample {
   perCore: Array<{ index: number; usagePercent: Reading; speedMhz: Reading }>;
 }
 
+export interface GpuProcessUsage {
+  pid: number;
+  name: string | null;
+  usedVramBytes: Reading;
+  type: string | null;
+}
+
 export interface GpuAdapter {
   id: string;
   name: string;
@@ -48,8 +55,31 @@ export interface GpuAdapter {
   memoryTotalBytes: Reading;
   temperatureC: Reading;
   coreClockMhz: Reading;
+  memoryClockMhz?: Reading;
+  powerDrawWatts?: Reading;
+  powerLimitWatts?: Reading;
   fanRpm: Reading;
+  fanPercent?: Reading;
+  powerState?: string | null;
   dedicated: boolean;
+  processes?: GpuProcessUsage[];
+}
+
+export interface PhysicalDiskInfo {
+  diskId: string;
+  model: string;
+  mediaType: string;
+  busType: string | null;
+  sizeBytes: Reading;
+  readBytesPerSecond: Reading;
+  writeBytesPerSecond: Reading;
+  readIops: Reading;
+  writeIops: Reading;
+  activeTimePercent: Reading;
+  temperatureC: Reading;
+  healthStatus: 'healthy' | 'warning' | 'unhealthy' | 'unavailable';
+  smartAvailable: boolean;
+  driveLetters: string[];
 }
 
 export interface GpuSample {
@@ -140,6 +170,9 @@ export interface ThermalSample {
   sensors: ThermalSensor[];
   fans: FanReading[];
   throttling: boolean | null;
+  lhmError?: string | null;
+  lhmAvailable?: boolean;
+  lhmElevated?: boolean;
 }
 
 export type BatteryState = 'charging' | 'discharging' | 'full' | 'not-charging' | 'unknown';
@@ -228,6 +261,7 @@ export interface TelemetrySnapshot {
   gpu: GpuSample | null;
   memory: MemorySample;
   storage: StorageVolume[];
+  physicalDisks?: PhysicalDiskInfo[];
   storageTotals: StorageTotals | null;
   network: NetworkSample;
   thermal: ThermalSample;
@@ -235,6 +269,17 @@ export interface TelemetrySnapshot {
   processes: ProcessEntry[];
   activeAlertCount: number | null;
   criticalAlertCount: number | null;
+}
+
+export interface AuditEntry {
+  id: number;
+  timestamp: IsoTimestamp;
+  actor: string | null;
+  clientIp: string | null;
+  action: string;
+  target: string | null;
+  outcome: 'success' | 'denied' | 'failed';
+  details: Record<string, unknown>;
 }
 
 export interface SystemInfo {

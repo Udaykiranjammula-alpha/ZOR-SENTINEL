@@ -52,7 +52,7 @@ export function BatteryPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <MetricTile label="Charge" value={percent(battery.percent, 0)} spark={<Sparkline data={windowSamples.map((s) => s.power)} color="var(--series-3)" height={24} fill />} accent={batteryTone(battery.percent)} />
+        <MetricTile label="Charge" value={percent(battery.percent, 0)} spark={<Sparkline data={windowSamples.map((s) => s.batteryPercent)} color="var(--series-3)" height={24} fill />} accent={batteryTone(battery.percent)} />
         <MetricTile label="Time remaining" value={battery.timeRemainingSeconds !== null ? duration(battery.timeRemainingSeconds) : '—'} />
         <MetricTile label="Health" value={percent(battery.healthPercent, 0)} />
         <MetricTile label="Power draw" value={battery.powerDrawWatts !== null ? `${battery.powerDrawWatts.toFixed(1)} W` : '—'} />
@@ -62,7 +62,7 @@ export function BatteryPage() {
         {windowSamples.length < 2 ? (
           <EmptyState title="Collecting data" detail="At least two samples are needed." />
         ) : (
-          <Sparkline data={windowSamples.map((s) => s.power)} color="var(--series-3)" height={120} fill />
+          <Sparkline data={windowSamples.map((s) => s.batteryPercent)} color="var(--series-3)" height={120} min={0} max={100} fill />
         )}
       </Panel>
 

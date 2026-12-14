@@ -65,6 +65,29 @@ def test_auth_csrf_rate_limit_origin_and_payload_limits(isolated_settings: AppSe
         assert r_orig.status_code == 403
         assert r_orig.json()["error"]["code"] == "ORIGIN_FORBIDDEN"
 
+        # Same-host HTTPS Tailscale Serve Origin allowed; cross-host still rejected
+        r_ts_bad = client.patch(
+            "/api/v1/settings",
+            json={"retention_days": 15},
+            headers={
+                "Origin": "https://evil.example.com",
+                "Host": "zor-pc.tailnet.ts.net",
+                "Authorization": f"Bearer {token}",
+            },
+        )
+        assert r_ts_bad.status_code == 403
+
+        r_ts_ok = client.patch(
+            "/api/v1/settings",
+            json={"retention_days": 15},
+            headers={
+                "Origin": "https://zor-pc.tailnet.ts.net",
+                "Host": "zor-pc.tailnet.ts.net",
+                "Authorization": f"Bearer {token}",
+            },
+        )
+        assert r_ts_ok.status_code == 200
+
         # Oversized payload rejected with 413 PAYLOAD_TOO_LARGE
         oversized = '{"note":"' + ("x" * (isolated_settings.max_request_body_bytes + 64)) + '"}'
         r_big = client.patch(

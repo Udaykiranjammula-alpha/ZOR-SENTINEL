@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'lucide-react';
+import { Link, RefreshCw } from 'lucide-react';
 import { api, errorMessage, ApiError } from '../../lib/api/client';
 import { useTelemetry } from '../../lib/store/telemetry';
 import { navigate } from '../../lib/router';
@@ -9,7 +9,7 @@ import { Panel } from '../ui/Panel';
 import { Dialog } from '../ui/Dialog';
 import { ErrorState } from '../ui/EmptyState';
 import { MetricTile } from '../ui/MetricTile';
-import { duration, number } from '../../lib/format';
+import { clockTime, duration, number } from '../../lib/format';
 
 type PowerAction = 'shutdown' | 'restart';
 
@@ -34,6 +34,14 @@ export function RemotePage() {
     queryKey: ['capabilities'],
     queryFn: ({ signal }) => api.capabilities(signal),
     staleTime: 60000,
+    retry: 1,
+  });
+
+  const auditQuery = useQuery({
+    queryKey: ['audit', 'recent'],
+    queryFn: ({ signal }) => api.audit({ page: 1, pageSize: 15 }, signal),
+    enabled: !capabilitiesQuery.isError,
+    staleTime: 10000,
     retry: 1,
   });
 
@@ -223,6 +231,54 @@ export function RemotePage() {
           </div>
         ) : (
           <p className="text-xs text-ink-muted">No capability report available.</p>
+        )}
+      </Panel>
+
+      <Panel
+        title="Recent audit log"
+        subtitle="Security and remote command events"
+        actions={
+          <Button size="sm" variant="ghost" onClick={() => void auditQuery.refetch()} aria-label="Refresh audit log">
+            <RefreshCw size={11} />
+          </Button>
+        }
+        dense
+      >
+        {auditQuery.isLoading ? (
+          <p className="p-3 text-xs text-ink-muted">Loading audit records…</p>
+        ) : auditQuery.isError ? (
+          <p className="p-3 text-xs text-ink-muted">{errorMessage(auditQuery.error)}</p>
+        ) : (auditQuery.data?.items.length ?? 0) === 0 ? (
+          <p className="p-3 text-xs text-ink-muted">No audit events recorded yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-xs">
+              <thead>
+                <tr className="border-b border-line text-left text-[10px] font-medium text-ink-faint">
+                  <th className="px-3 py-2 font-medium">Time</th>
+                  <th className="px-3 py-2 font-medium">Action</th>
+                  <th className="px-3 py-2 font-medium">Target</th>
+                  <th className="px-3 py-2 font-medium">Actor</th>
+                  <th className="px-3 py-2 font-medium">Outcome</th>
+                </tr>
+              </thead>
+              <tbody>
+                {auditQuery.data!.items.map((ev) => (
+                  <tr key={ev.id} className="border-b border-line last:border-0 hover:bg-inset">
+                    <td className="px-3 py-1.5 font-mono text-[11px] tnum text-ink-muted">{clockTime(ev.timestamp)}</td>
+                    <td className="px-3 py-1.5 font-mono text-[11px] text-ink">{ev.action}</td>
+                    <td className="max-w-[200px] truncate px-3 py-1.5 text-ink-muted">{ev.target ?? '—'}</td>
+                    <td className="px-3 py-1.5 text-ink-muted">{ev.actor ?? '—'}</td>
+                    <td className="px-3 py-1.5">
+                      <span className={`badge ${ev.outcome === 'success' ? 'ok' : ev.outcome === 'denied' ? 'warn' : 'bad'}`}>
+                        {ev.outcome}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </Panel>
 

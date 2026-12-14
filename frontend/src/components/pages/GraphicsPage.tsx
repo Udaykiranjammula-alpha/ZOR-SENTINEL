@@ -70,16 +70,26 @@ export function GraphicsPage() {
                 const vramPct = adapter.memoryUsedBytes !== null && adapter.memoryTotalBytes !== null && adapter.memoryTotalBytes > 0
                   ? (adapter.memoryUsedBytes / adapter.memoryTotalBytes) * 100
                   : null;
+                const gpuProcs = (adapter.processes ?? []).slice(0, 12);
                 return (
                   <div key={adapter.id} className="rounded-control border border-line bg-inset p-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="text-sm font-medium text-ink">{adapter.name}</p>
-                        <p className="text-[11px] text-ink-muted">{adapter.vendor ?? 'Vendor unknown'} · {adapter.driverVersion ?? 'Driver unknown'}</p>
+                        <p className="text-[11px] text-ink-muted">
+                          {adapter.vendor ?? 'Vendor unknown'} · {adapter.driverVersion ?? 'Driver unknown'}
+                          {adapter.powerState ? ` · ${adapter.powerState}` : ''}
+                        </p>
                       </div>
                       <div className="text-right text-[11px] text-ink-muted">
-                        <p className="tnum">{percent(adapter.utilizationPercent, 0)} util</p>
-                        <p className="tnum">{celsius(adapter.temperatureC)}</p>
+                        <p className="tnum">
+                          {percent(adapter.utilizationPercent, 0)} util
+                          {adapter.powerDrawWatts != null ? ` · ${adapter.powerDrawWatts.toFixed(1)} W` : ''}
+                        </p>
+                        <p className="tnum">
+                          {celsius(adapter.temperatureC)}
+                          {adapter.memoryClockMhz != null ? ` · mem ${megahertz(adapter.memoryClockMhz)}` : ''}
+                        </p>
                       </div>
                     </div>
                     <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-canvas">
@@ -89,6 +99,24 @@ export function GraphicsPage() {
                       <span>{bytes(adapter.memoryUsedBytes)} used</span>
                       <span>{bytes(adapter.memoryTotalBytes)} total</span>
                     </div>
+                    {gpuProcs.length > 0 && (
+                      <div className="mt-3 border-t border-line pt-2">
+                        <p className="mb-1 text-[10px] font-medium text-ink-muted">Active GPU processes</p>
+                        <div className="grid grid-cols-1 gap-1 sm:grid-cols-2 lg:grid-cols-3">
+                          {gpuProcs.map((gp) => (
+                            <div
+                              key={`${adapter.id}-${gp.pid}`}
+                              className="flex items-center justify-between gap-2 rounded-[4px] bg-surface px-2 py-1 text-[11px]"
+                            >
+                              <span className="truncate text-ink">
+                                {gp.name ?? `PID ${gp.pid}`} <span className="text-[10px] text-ink-faint tnum">#{gp.pid}</span>
+                              </span>
+                              <span className="shrink-0 tnum text-ink-muted">{bytes(gp.usedVramBytes)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

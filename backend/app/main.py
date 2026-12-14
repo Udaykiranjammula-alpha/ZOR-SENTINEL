@@ -5,16 +5,19 @@ from __future__ import annotations
 import logging
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import AsyncIterator
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api import alerts, auth, commands, history, processes, telemetry, ws
 from app.api.deps import ApiError
 from app.config import AppSettings, get_settings
+from app.core.origins import is_origin_allowed
 from app.core.time_utils import format_utc
 from app.models.api import ErrorDetail, ErrorResponse
 from app.services.database import DatabaseService
@@ -138,7 +141,7 @@ def create_app(custom_settings: AppSettings | None = None, start_pipeline: bool 
         # Origin validation on mutating HTTP calls
         if request.method.upper() in ("POST", "PATCH", "PUT", "DELETE"):
             origin = request.headers.get("origin")
-            if origin and origin not in settings.allowed_origins:
+            if not is_origin_allowed(origin, request.headers, settings):
                 return _build_error_response(
                     403,
                     "ORIGIN_FORBIDDEN",
@@ -192,6 +195,25 @@ def create_app(custom_settings: AppSettings | None = None, start_pipeline: bool 
     app.include_router(alerts.router)
     app.include_router(commands.router)
     app.include_router(ws.router)
+
+    # Unified production origin: serve built frontend/dist static assets when available
+    dist_dir = settings.frontend_dist_dir.resolve()
+    index_html = dist_dir / "index.html"
+    if settings.serve_frontend and index_html.is_file():
+        assets_dir = dist_dir / "assets"
+        if assets_dir.is_dir():
+            app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="frontend-assets")
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        async def serve_spa(full_path: str):
+            norm = full_path.lstrip("/")
+            if norm == "api" or norm.startswith("api/") or norm == "ws" or norm.startswith("ws/"):
+                raise HTTPException(status_code=404, detail="Endpoint not found")
+            if norm:
+                candidate = (dist_dir / norm).resolve()
+                if candidate.is_relative_to(dist_dir) and candidate.is_file():
+                    return FileResponse(candidate)
+            return FileResponse(index_html)
 
     return app
 

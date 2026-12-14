@@ -72,10 +72,10 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
   // The contract exposes the process inventory on its own paginated endpoint,
   // not in the snapshot. Refresh it on the user's cadence while visible.
   const processesQuery = useQuery({
-    queryKey: ['processes', 'inventory', baseUrl],
+    queryKey: ['processes', 'inventory', baseUrl, token],
     queryFn: ({ signal }) => api.processes({ pageSize: 200, sortBy: 'cpu_percent' }, signal),
-    enabled: visible,
-    refetchInterval: visible ? processRefreshSeconds * 1000 : false,
+    enabled: visible && status !== 'unauthorized',
+    refetchInterval: visible && status !== 'unauthorized' ? processRefreshSeconds * 1000 : false,
     retry: 1,
     staleTime: 2000,
   });
@@ -88,8 +88,8 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
   const systemQuery = useQuery({
     queryKey: ['system-info', baseUrl, token],
     queryFn: ({ signal }) => api.system(signal),
-    enabled: visible,
-    refetchInterval: 60000,
+    enabled: visible && status !== 'unauthorized',
+    refetchInterval: visible && status !== 'unauthorized' ? 60000 : false,
     retry: 1,
     staleTime: 30000,
   });
@@ -103,8 +103,8 @@ export function TelemetryProvider({ children }: { children: React.ReactNode }) {
   const latestQuery = useQuery({
     queryKey: ['telemetry-latest', baseUrl, token],
     queryFn: ({ signal }) => api.latest(signal),
-    enabled: visible && status !== 'live',
-    refetchInterval: visible && status !== 'live' ? 5000 : false,
+    enabled: visible && status !== 'live' && status !== 'unauthorized',
+    refetchInterval: visible && status !== 'live' && status !== 'unauthorized' ? 5000 : false,
     retry: 1,
     staleTime: 2000,
   });

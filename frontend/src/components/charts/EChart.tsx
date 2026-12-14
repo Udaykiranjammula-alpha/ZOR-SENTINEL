@@ -25,20 +25,69 @@ interface EChartProps {
   onInit?: (instance: echarts.ECharts) => void;
 }
 
-function readThemeColors() {
+function readThemeTokens(): Record<string, string> {
   const styles = getComputedStyle(document.documentElement);
+  const pick = (name: string, fallback: string) => styles.getPropertyValue(name).trim() || fallback;
   return {
-    text: styles.getPropertyValue('--ink-muted').trim() || '#86868B',
-    grid: styles.getPropertyValue('--line').trim() || '#E5E5EA',
-    tooltipBg: styles.getPropertyValue('--surface').trim() || '#FFFFFF',
-    tooltipText: styles.getPropertyValue('--ink').trim() || '#1D1D1F',
-    accent: styles.getPropertyValue('--accent').trim() || '#007AFF',
+    '--ink': pick('--ink', '#1D1D1F'),
+    '--ink-muted': pick('--ink-muted', '#86868B'),
+    '--ink-faint': pick('--ink-faint', '#AEAEB2'),
+    '--surface': pick('--surface', '#FFFFFF'),
+    '--line': pick('--line', '#E5E5EA'),
+    '--accent': pick('--accent', '#007AFF'),
+    '--series-1': pick('--series-1', '#3B82F6'),
+    '--series-2': pick('--series-2', '#10B981'),
+    '--series-3': pick('--series-3', '#F59E0B'),
+    '--series-4': pick('--series-4', '#6366F1'),
+    '--ok': pick('--ok', '#16A34A'),
+    '--warn': pick('--warn', '#D97706'),
+    '--bad': pick('--bad', '#DC2626'),
+  };
+}
+
+function resolveCssVars(value: unknown, tokens: Record<string, string>): unknown {
+  if (typeof value === 'string') {
+    const match = /^var\((--[a-zA-Z0-9-]+)\)$/.exec(value.trim());
+    if (match && match[1]) {
+      return tokens[match[1]] ?? getComputedStyle(document.documentElement).getPropertyValue(match[1]).trim() ?? value;
+    }
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => resolveCssVars(item, tokens));
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = resolveCssVars(v, tokens);
+    }
+    return out;
+  }
+  return value;
+}
+
+function buildMergedOption(rawOption: EChartOption): Record<string, unknown> {
+  const tokens = readThemeTokens();
+  const resolved = resolveCssVars(rawOption, tokens) as Record<string, unknown>;
+  const rawGrid = (resolved.grid && typeof resolved.grid === 'object' ? resolved.grid : {}) as Record<string, unknown>;
+  const hasLegend = Boolean(resolved.legend);
+  return {
+    ...resolved,
+    grid: {
+      ...rawGrid,
+      containLabel: rawGrid.containLabel ?? true,
+      left: typeof rawGrid.left === 'number' && rawGrid.left > 16 ? 8 : (rawGrid.left ?? 8),
+      top: hasLegend && (typeof rawGrid.top !== 'number' || rawGrid.top < 26) ? 26 : rawGrid.top,
+    },
+    textStyle: { color: tokens['--ink-muted'], fontFamily: 'inherit', ...(resolved.textStyle as object) },
   };
 }
 
 export function EChart({ option, height = 200, className, style, onInit }: EChartProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const instanceRef = useRef<echarts.ECharts | null>(null);
+  const optionRef = useRef<EChartOption>(option);
+  optionRef.current = option;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -47,12 +96,25 @@ export function EChart({ option, height = 200, className, style, onInit }: EChar
     instanceRef.current = instance;
     onInit?.(instance);
 
+    const applyOption = (rawOption: EChartOption) => {
+      instance.setOption(buildMergedOption(rawOption), { notMerge: false, lazyUpdate: true });
+    };
+
+    applyOption(optionRef.current);
+
     const resizeObserver = new ResizeObserver(() => {
       instance.resize();
     });
     resizeObserver.observe(container);
 
+    // Re-resolve CSS variables when the user switches Light <-> Dark theme.
+    const themeObserver = new MutationObserver(() => {
+      applyOption(optionRef.current);
+    });
+    themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+
     return () => {
+      themeObserver.disconnect();
       resizeObserver.disconnect();
       instance.dispose();
       instanceRef.current = null;
@@ -62,12 +124,7 @@ export function EChart({ option, height = 200, className, style, onInit }: EChar
   useEffect(() => {
     const instance = instanceRef.current;
     if (!instance) return;
-    const theme = readThemeColors();
-    const merged = {
-      ...option,
-      textStyle: { color: theme.text, fontFamily: 'inherit', ...(option.textStyle as object) },
-    };
-    instance.setOption(merged, { notMerge: false, lazyUpdate: true });
+    instance.setOption(buildMergedOption(option), { notMerge: false, lazyUpdate: true });
   }, [option]);
 
   return (

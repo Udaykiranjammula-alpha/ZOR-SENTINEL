@@ -10,17 +10,12 @@ from typing import Set
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from app.config import AppSettings
+from app.core.origins import is_origin_allowed
 from app.core.time_utils import format_utc
 from app.services.pipeline import TelemetryPipeline
 from app.services.security import AuthenticatedSession, SecurityService
 
 router = APIRouter(tags=["websocket"])
-
-
-def _origin_allowed(origin: str | None, settings: AppSettings) -> bool:
-    if not origin:
-        return True  # Non-browser clients (e.g., native Tauri/Python CLI) may omit Origin
-    return origin in settings.allowed_origins
 
 
 @router.websocket("/ws/v1/telemetry")
@@ -30,8 +25,11 @@ async def telemetry_websocket(websocket: WebSocket) -> None:
     pipeline: TelemetryPipeline = websocket.app.state.pipeline
 
     origin = websocket.headers.get("origin")
-    if not _origin_allowed(origin, settings):
-        await websocket.close(code=4403, reason="Origin forbidden")
+    if not is_origin_allowed(origin, websocket.headers, settings):
+        try:
+            await websocket.close(code=4403, reason="Origin forbidden")
+        except Exception:
+            pass
         return
 
     await websocket.accept()
@@ -74,7 +72,10 @@ async def telemetry_websocket(websocket: WebSocket) -> None:
             )
         except Exception:
             pass
-        await websocket.close(code=4401, reason="Authentication required")
+        try:
+            await websocket.close(code=4401, reason="Authentication required")
+        except Exception:
+            pass
         return
 
     conn_id = f"ws_{secrets.token_hex(6)}"

@@ -34,6 +34,7 @@ export interface HistorySample {
   write: number | null;
   cpuTemp: number | null;
   gpuTemp: number | null;
+  batteryPercent: number | null;
   power: number | null;
   cores: Array<number | null>;
 }
@@ -99,6 +100,7 @@ function sampleFrom(snapshot: TelemetrySnapshot): HistorySample {
       sum(snapshot.storage.map((item) => item.writeBytesPerSecond)),
     cpuTemp,
     gpuTemp,
+    batteryPercent: snapshot.battery?.percent ?? null,
     power: snapshot.battery?.powerDrawWatts ?? null,
     cores: snapshot.cpu.perCore.map((core) => core.usagePercent),
   };

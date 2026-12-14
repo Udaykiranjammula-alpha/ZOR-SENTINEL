@@ -19,8 +19,21 @@ export function ThermalsPage() {
   const rangeSpec = RANGES.find((r) => r.key === range)!;
   const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
 
-  const sensors = snapshot?.thermal.sensors ?? [];
+  const sensors = useMemo(() => snapshot?.thermal.sensors ?? [], [snapshot]);
   const fans = snapshot?.thermal.fans ?? [];
+  const lhmError = snapshot?.thermal.lhmError ?? null;
+  const activeTemps = sensors.map((s) => s.temperatureC).filter((t): t is number => t !== null);
+  const hottestTemp = activeTemps.length > 0 ? Math.max(...activeTemps) : null;
+  const sortedSensors = useMemo(
+    () =>
+      [...sensors].sort((a, b) => {
+        if ((a.temperatureC !== null) !== (b.temperatureC !== null)) {
+          return a.temperatureC !== null ? -1 : 1;
+        }
+        return (b.temperatureC ?? -999) - (a.temperatureC ?? -999);
+      }),
+    [sensors],
+  );
 
   const tempOption = useMemo(() => {
     const cpuSeries = windowSamples.map((s) => s.cpuTemp);
@@ -52,11 +65,17 @@ export function ThermalsPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <MetricTile label="CPU package" value={celsius(sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)} spark={<Sparkline data={windowSamples.map((s) => s.cpuTemp)} color="var(--series-1)" height={24} fill />} accent={thermalTone(sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)} />
+        <MetricTile label="CPU package" value={celsius(sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)} hint={sensors.find((s) => s.kind === 'cpu')?.temperatureC == null ? 'sensor unavailable' : undefined} spark={<Sparkline data={windowSamples.map((s) => s.cpuTemp)} color="var(--series-1)" height={24} fill />} accent={thermalTone(sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)} />
         <MetricTile label="GPU" value={celsius(sensors.find((s) => s.kind === 'gpu')?.temperatureC ?? null)} spark={<Sparkline data={windowSamples.map((s) => s.gpuTemp)} color="var(--series-2)" height={24} fill />} accent={thermalTone(sensors.find((s) => s.kind === 'gpu')?.temperatureC ?? null)} />
-        <MetricTile label="Hottest sensor" value={celsius(sensors.length ? Math.max(...sensors.map((s) => s.temperatureC ?? -Infinity)) : null)} />
+        <MetricTile label="Hottest sensor" value={celsius(hottestTemp)} />
         <MetricTile label="Fan speed" value={fans.length ? `${number(fans[0]!.rpm)} RPM` : '—'} hint={fans.length ? `${percent(fans[0]!.percent, 0)} of max` : 'no fans reported'} />
       </div>
+
+      {lhmError && (
+        <div className="rounded-control border border-line bg-surface px-3 py-2 text-[11px] text-ink-muted">
+          {lhmError}
+        </div>
+      )}
 
       <Panel title="Temperature over time" subtitle="Degrees Celsius">
         {windowSamples.length < 2 ? (
@@ -72,7 +91,7 @@ export function ThermalsPage() {
             <EmptyState title="No sensors" detail="The agent did not report thermal sensors." />
           ) : (
             <div className="space-y-1.5">
-              {sensors.map((sensor) => (
+              {sortedSensors.map((sensor) => (
                 <div key={sensor.id} className="flex items-center justify-between gap-3 rounded-control border border-line bg-inset px-3 py-2">
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium text-ink">{sensor.label}</p>

@@ -1,12 +1,16 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { RefreshCw, Search } from 'lucide-react';
+import { api, errorMessage, ApiError } from '../../lib/api/client';
 import { useTelemetry } from '../../lib/store/telemetry';
 import { usePreferences, RANGES } from '../../lib/store/preferences';
 import { EChart } from '../charts/EChart';
 import { Panel } from '../ui/Panel';
-import { EmptyState } from '../ui/EmptyState';
+import { Button } from '../ui/Button';
+import { EmptyState, ErrorState } from '../ui/EmptyState';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { MetricTile } from '../ui/MetricTile';
-import { percent, bytes } from '../../lib/format';
+import { percent, bytes, number } from '../../lib/format';
 import { useNow } from '../../lib/hooks/useEnvironment';
 
 export function NetworkPage() {
@@ -14,11 +18,33 @@ export function NetworkPage() {
   const samples = useTelemetry((state) => state.samples);
   const range = usePreferences((state) => state.range);
   const setRange = usePreferences((state) => state.setRange);
+  const [connSearch, setConnSearch] = useState('');
+  const [connDraft, setConnDraft] = useState('');
+  const [protocol, setProtocol] = useState<'all' | 'tcp' | 'udp'>('all');
   const now = useNow(1000);
   const rangeSpec = RANGES.find((r) => r.key === range)!;
   const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
 
-  const interfaces = snapshot?.network.interfaces ?? [];
+  const connectionsQuery = useQuery({
+    queryKey: ['network-connections', protocol, connSearch],
+    queryFn: ({ signal }) => api.networkConnections({ pageSize: 50, protocol, search: connSearch || undefined }, signal),
+    refetchInterval: 10000,
+    retry: 1,
+  });
+
+  const connections = connectionsQuery.data?.connections ?? [];
+  const totalConnections = connectionsQuery.data?.total ?? 0;
+  const authIssue = connectionsQuery.error instanceof ApiError && connectionsQuery.error.kind === 'auth';
+
+  const interfaces = useMemo(() => {
+    const list = snapshot?.network.interfaces ?? [];
+    return [...list].sort(
+      (a, b) =>
+        Number(b.connected) - Number(a.connected) ||
+        ((b.receivedBytesPerSecond ?? 0) + (b.sentBytesPerSecond ?? 0)) -
+          ((a.receivedBytesPerSecond ?? 0) + (a.sentBytesPerSecond ?? 0)),
+    );
+  }, [snapshot?.network.interfaces]);
   const rxTotal = interfaces.reduce((a, i) => a + (i.receivedBytesPerSecond ?? 0), 0);
   const txTotal = interfaces.reduce((a, i) => a + (i.sentBytesPerSecond ?? 0), 0);
 
@@ -92,6 +118,99 @@ export function NetworkPage() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </Panel>
+
+      <Panel
+        title="Active connections"
+        subtitle={connectionsQuery.isSuccess ? `${number(totalConnections)} open socket(s)` : 'Live sockets'}
+        actions={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                setConnSearch(connDraft.trim());
+              }}
+              className="flex items-center gap-1"
+            >
+              <label className="inset-well flex h-6 items-center gap-1 px-2">
+                <Search size={11} className="text-ink-muted" />
+                <input
+                  value={connDraft}
+                  onChange={(event) => setConnDraft(event.target.value)}
+                  placeholder="IP, port or PID"
+                  aria-label="Search connections"
+                  className="w-28 bg-transparent text-[11px] text-ink outline-none placeholder:text-ink-faint"
+                />
+              </label>
+            </form>
+            <SegmentedControl
+              value={protocol}
+              onChange={setProtocol}
+              options={[
+                { value: 'all', label: 'All' },
+                { value: 'tcp', label: 'TCP' },
+                { value: 'udp', label: 'UDP' },
+              ]}
+            />
+            <Button size="sm" variant="ghost" onClick={() => void connectionsQuery.refetch()} aria-label="Refresh connections">
+              <RefreshCw size={11} />
+            </Button>
+          </div>
+        }
+        dense
+      >
+        {connectionsQuery.isLoading ? (
+          <div className="space-y-1.5 p-3">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div key={index} className="skeleton h-6 rounded-control" />
+            ))}
+          </div>
+        ) : connectionsQuery.isError ? (
+          <ErrorState
+            title={authIssue ? 'Authentication required' : 'Cannot load connections'}
+            detail={authIssue ? 'Sign in from Settings to view active sockets.' : errorMessage(connectionsQuery.error)}
+            onRetry={() => void connectionsQuery.refetch()}
+          />
+        ) : connections.length === 0 ? (
+          <EmptyState title="No matching connections" detail="No active sockets match this filter." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] text-xs">
+              <thead>
+                <tr className="border-b border-line text-left text-[10px] font-medium text-ink-faint">
+                  <th className="px-3 py-2 font-medium">Proto</th>
+                  <th className="px-3 py-2 font-medium">Local</th>
+                  <th className="px-3 py-2 font-medium">Remote</th>
+                  <th className="px-3 py-2 font-medium">State</th>
+                  <th className="px-3 py-2 font-medium">Process</th>
+                </tr>
+              </thead>
+              <tbody>
+                {connections.map((conn, idx) => (
+                  <tr
+                    key={`${conn.protocol}-${conn.localAddress}:${conn.localPort}-${conn.remoteAddress ?? ''}:${conn.remotePort ?? ''}-${idx}`}
+                    className="border-b border-line last:border-0 hover:bg-inset"
+                  >
+                    <td className="px-3 py-1.5 uppercase text-ink-muted">{conn.protocol}</td>
+                    <td className="px-3 py-1.5 font-mono text-[11px] tnum text-ink">
+                      {conn.localAddress}:{conn.localPort}
+                    </td>
+                    <td className="px-3 py-1.5 font-mono text-[11px] tnum text-ink-muted">
+                      {conn.remoteAddress ? `${conn.remoteAddress}:${conn.remotePort ?? ''}` : '—'}
+                    </td>
+                    <td className="px-3 py-1.5">
+                      <span className="badge">{conn.state ?? '—'}</span>
+                    </td>
+                    <td className="max-w-[200px] truncate px-3 py-1.5 text-ink-muted">
+                      {conn.processName ?? '—'}{' '}
+                      {conn.pid !== null && <span className="text-[10px] text-ink-faint tnum">#{conn.pid}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </Panel>

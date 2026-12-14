@@ -34,7 +34,7 @@ async def get_history(
     from_ts: Optional[str] = Query(default=None, alias="from"),
     to_ts: Optional[str] = Query(default=None, alias="to"),
     resolution: Literal["auto", "1s", "10s", "1m"] = Query(default="auto"),
-    limit: int = Query(default=1000, ge=1, le=5000),
+    limit: int = Query(default=2000, ge=1, le=10000),
     _: AuthenticatedSession = Depends(require_auth),
     db: DatabaseService = Depends(get_db),
 ) -> HistoryResponse:

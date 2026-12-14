@@ -41,6 +41,8 @@ class AppSettings(BaseSettings):
     bridge_exe_path: Path = Field(
         default_factory=lambda: _default_project_root() / "backend" / "sensor_bridge" / "bin" / "ZorSensorBridge.exe"
     )
+    frontend_dist_dir: Path = Field(default_factory=lambda: _default_project_root() / "frontend" / "dist")
+    serve_frontend: bool = True
 
     # Explicit CORS & Origin policy (local-first + optional Tailscale origins via env)
     allowed_origins: List[str] = Field(
