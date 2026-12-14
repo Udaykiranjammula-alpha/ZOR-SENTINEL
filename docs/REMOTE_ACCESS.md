@@ -26,8 +26,13 @@ tailscale serve status
 You will see your private Tailnet HTTPS URL, for example:
 `https://<your-pc-name>.<tailnet-name>.ts.net`
 
-## Configure Allowed Origins & Secure Cookies
-Add your private Tailnet origin to `F:\app\ZOR-SENTINEL\backend\.env`:
+## Automatic Origin Resolution (Unified Architecture)
+ZOR Sentinel automatically handles Tailscale Serve HTTPS origins cleanly out of the box:
+- **Backend Origin & WebSocket Check (`app/core/origins.py`):** Accepts `https://<host>.ts.net` requests when `Origin` matches `Host` or `X-Forwarded-Host` over HTTPS, while continuing to reject cross-origin or unencrypted remote origins.
+- **Frontend Mobile Origin (`preferences.ts`):** When opened from `https://<your-pc-name>.<tailnet-name>.ts.net` on Android, iPhone, or another computer, ZOR Sentinel automatically targets `window.location.origin` (the Tailscale Serve URL) instead of `127.0.0.1`.
+
+## Optional Strict `.env` Pinning & Secure Cookies
+If you want to explicitly pin your Tailnet URL or enable secure-only cookies, add the following to `F:\app\ZOR-SENTINEL\backend\.env`:
 
 ```env
 ZOR_ALLOWED_ORIGINS=["http://127.0.0.1:8765","http://localhost:8765","https://<your-pc-name>.<tailnet-name>.ts.net"]
@@ -36,11 +41,11 @@ ZOR_COOKIE_SECURE=true
 
 > Note: Keep `ZOR_COOKIE_SECURE=false` when accessing over plain HTTP on `http://127.0.0.1:8765`, and set `ZOR_COOKIE_SECURE=true` only when all browser access goes over HTTPS (`tailscale serve`).
 
-Then restart ZOR Sentinel:
+Then restart ZOR Sentinel cleanly:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File F:\app\ZOR-SENTINEL\scripts\stop.ps1
-powershell -ExecutionPolicy Bypass -File F:\app\ZOR-SENTINEL\scripts\start.ps1
+.\STOP-ZOR.ps1
+.\START-ZOR.ps1 -NoBrowser
 ```
 
 ## Disable Remote Access

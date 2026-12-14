@@ -10,9 +10,10 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$StopScript = Join-Path $PSScriptRoot "stop.ps1"
+$RootStopScript = Join-Path $ProjectRoot "STOP-ZOR.ps1"
+$StopScript = if (Test-Path $RootStopScript) { $RootStopScript } else { Join-Path $PSScriptRoot "stop.ps1" }
 
-& powershell -ExecutionPolicy Bypass -File $StopScript
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $StopScript
 
 # Remove optional user startup scheduled task if registered
 $taskName = "ZORSentinelBackend"
@@ -33,6 +34,18 @@ $binDir = Join-Path $ProjectRoot "backend\sensor_bridge\bin"
 if (Test-Path $binDir) {
     Remove-Item -Recurse -Force $binDir
     Write-Host "Removed compiled sensor bridge binaries at $binDir." -ForegroundColor Green
+}
+
+$trayBin = Join-Path $ProjectRoot "scripts\tray\bin"
+if (Test-Path $trayBin) {
+    Remove-Item -Recurse -Force $trayBin
+    Write-Host "Removed compiled tray binaries at $trayBin." -ForegroundColor Green
+}
+
+$distDir = Join-Path $ProjectRoot "frontend\dist"
+if (Test-Path $distDir) {
+    Remove-Item -Recurse -Force $distDir
+    Write-Host "Removed built frontend bundle at $distDir." -ForegroundColor Green
 }
 
 if ($PurgeData) {

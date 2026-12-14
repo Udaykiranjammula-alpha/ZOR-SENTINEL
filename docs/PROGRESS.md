@@ -27,11 +27,12 @@
 | Historical Analytics (SQLite WAL) | IMPLEMENTED AND VERIFIED | `F:\app\ZOR-SENTINEL\data\zor_sentinel.db`, 1s memory ring + 10s/1m downsampling (`8.54 MB` for 30d 1m + 7d 10s), CSV formula protection, retention |
 | Rule-Based Diagnostics & Alerts | IMPLEMENTED AND VERIFIED | Deterministic thresholds, min-duration, hysteresis, cooldown, acknowledge workflow |
 | Auth, Security, Replay Protection & Audit Log | IMPLEMENTED AND VERIFIED | Argon2id, SHA-256 session tokens, CSRF, Origin allow-list, login rate limiting, 1 MiB body limit, single-use command challenges, audit log |
-| Windows Lifecycle PowerShell Scripts (`scripts/*.ps1`) | IMPLEMENTED AND VERIFIED | `setup.ps1`, `start.ps1`, `stop.ps1`, `status.ps1`, `test.ps1` executed live; `uninstall.ps1` implemented |
-| Hardware Verification & Benchmarks | IMPLEMENTED AND VERIFIED | Documented in [HARDWARE_VERIFICATION.md](file:///F:/app/ZOR-SENTINEL/docs/HARDWARE_VERIFICATION.md) & [BENCHMARKS.md](file:///F:/app/ZOR-SENTINEL/docs/BENCHMARKS.md) (`0.424%` backend idle CPU, `99.22 MB` WS avg, `16/16` tests passing in `11.18s`) |
-| Frontend Integration (`frontend/HANDOVER.md`) | NOT YET IMPLEMENTED | `frontend/HANDOVER.md` not yet present; `frontend/` untouched during Freebuff development |
-| Secure Remote Access (Tailscale HTTPS docs) | IMPLEMENTED AND VERIFIED | Documented in [REMOTE_ACCESS.md](file:///F:/app/ZOR-SENTINEL/docs/REMOTE_ACCESS.md); `tailscale` CLI not installed on current host |
-| Desktop Packaging (Tauri) | NOT YET IMPLEMENTED | Documented in [PACKAGING.md](file:///F:/app/ZOR-SENTINEL/docs/PACKAGING.md); blocked on `frontend/HANDOVER.md` and missing `rustc`/`cargo` toolchain on host |
+| Windows Lifecycle & Unified Launchers (`*.ps1`, `*.cmd`) | IMPLEMENTED AND VERIFIED | `SETUP-ZOR.ps1`, `START-ZOR.ps1`, `STOP-ZOR.ps1`, `ZOR-Sentinel.cmd`, `ZOR-Sentinel-Desktop.cmd`, and `scripts/*.ps1` verified with `0` leaked processes |
+| Hardware Verification & Benchmarks | IMPLEMENTED AND VERIFIED | Documented in [HARDWARE_VERIFICATION.md](file:///F:/app/ZOR-SENTINEL/docs/HARDWARE_VERIFICATION.md), [BENCHMARKS.md](file:///F:/app/ZOR-SENTINEL/docs/BENCHMARKS.md), & [FINAL-REPORT.md](file:///F:/app/ZOR-SENTINEL/FINAL-REPORT.md) |
+| Unified Frontend & API Integration (`frontend/`, single origin `8765`) | IMPLEMENTED AND VERIFIED | All 15 screens verified live against real hardware (`0` console errors, `0` page errors, `0` mobile overflow, `24` Vitest + `2` Playwright E2E) |
+| Secure Remote Access (Tailscale HTTPS + dynamic Origin) | IMPLEMENTED AND VERIFIED | Documented in [REMOTE_ACCESS.md](file:///F:/app/ZOR-SENTINEL/docs/REMOTE_ACCESS.md); same-host HTTPS `*.ts.net` Origin check & dynamic `defaultBaseUrl()` tested (`tailscale` CLI not installed on host) |
+| Native Windows Desktop Tray (`ZorTray.exe` + `-App`) | IMPLEMENTED AND VERIFIED | Single-instance WinForms tray + Edge chromeless `--app` launch verified (`TRAY_COUNT=1`, clean `STOP-ZOR.ps1` teardown) |
+| Tauri v2 Windows Installer (`src-tauri/`) | IMPLEMENTED BUT UNTESTED | `Cargo.toml`, `tauri.conf.json`, `src/main.rs` (tray + backend lifecycle), and multi-res `.ico`/PNG icons ready; installer compilation awaiting `rustc`/`cargo`/MSVC on host |
 
 ## Discovered Hardware Profile (Verified Live 2026-12-14)
 - **System:** `ASUSTeK COMPUTER INC.` `ASUS TUF Gaming A15 FA506NCR_FA566NCR` (BIOS `FA506NCR.306`)

@@ -22,7 +22,18 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return NAV_ITEMS;
-    return NAV_ITEMS.filter((item) => item.label.toLowerCase().includes(q) || item.description.toLowerCase().includes(q));
+    return NAV_ITEMS.filter(
+      (item) => item.label.toLowerCase().includes(q) || item.description.toLowerCase().includes(q),
+    ).sort((a, b) => {
+      const rank = (item: (typeof NAV_ITEMS)[number]) => {
+        const label = item.label.toLowerCase();
+        if (label === q) return 0;
+        if (label.startsWith(q)) return 1;
+        if (label.includes(q)) return 2;
+        return 3;
+      };
+      return rank(a) - rank(b);
+    });
   }, [query]);
 
   useEffect(() => {
