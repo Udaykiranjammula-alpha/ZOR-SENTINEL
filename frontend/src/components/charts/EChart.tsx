@@ -302,6 +302,22 @@ function hasYAxisName(yAxis: unknown): boolean {
   return isPlainObject(yAxis) && Boolean(yAxis.name);
 }
 
+function normalizeXAxis(xAxis: unknown): unknown {
+  const applyAxis = (axis: unknown): unknown => {
+    if (!isPlainObject(axis)) return axis;
+    const rawLabel = isPlainObject(axis.axisLabel) ? axis.axisLabel : {};
+    return {
+      ...axis,
+      axisLabel: {
+        hideOverlap: true,
+        ...rawLabel,
+      },
+    };
+  };
+  if (Array.isArray(xAxis)) return xAxis.map(applyAxis);
+  return applyAxis(xAxis);
+}
+
 function isReduceMotionPreferred(): boolean {
   if (document.documentElement.dataset.reduceMotion === 'true') return true;
   if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
@@ -348,6 +364,7 @@ function buildMergedOption(
 
   return {
     ...resolved,
+    ...(resolved.xAxis !== undefined ? { xAxis: normalizeXAxis(resolved.xAxis) } : {}),
     animation,
     animationDuration: animation
       ? typeof resolved.animationDuration === 'number'

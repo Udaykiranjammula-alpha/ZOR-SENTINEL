@@ -2,6 +2,12 @@
 
 All notable changes to **ZOR Sentinel** are documented in this file.
 
+## [1.1.1] - 2026-12-15
+
+### Fixed
+- **ECharts Category X-Axis Overlap (`EChart.tsx`):** Added `normalizeXAxis()` in `EChart.tsx` applying `axisLabel.hideOverlap: true` cleanly across all chart instances (resolving rightmost live-tick label overlap observed on `Processor` and tight-spacing ticks on `Memory` during 1-second updates).
+- **Verified Full Pass:** Re-verified `typecheck` (`0` errors), `eslint` (`0` warnings), Vitest (`25 passed`), Vite build (`6.03s`, app `500.25 kB`), Playwright E2E (`2 passed`), live 15-screen Chromium verification + screenshot visual inspection, backend `scripts/test.ps1 -LiveHardware` (`22 passed`), and regenerated `dist/ZOR-Sentinel-Portable-win64.zip`.
+
 ## [1.1.0] - 2026-12-15
 
 ### Changed

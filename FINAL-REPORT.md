@@ -114,14 +114,15 @@ Measured on unified production build (`START-ZOR.ps1 -NoBrowser`, isolated scrat
 
 ## 7. Automated Test Verification Summary (Post-Final-Edit)
 
-### `v1.1.0` Current Verification Gates
-- **Backend Live Suite (`scripts\test.ps1 -LiveHardware`):** `22 passed` (`9.42s`, 1 pytest deprecation warning on `starlette`/`httpx`).
+### `v1.1.1` Current Verification Gates
+- **Backend Live Suite (`scripts\test.ps1 -LiveHardware`):** `22 passed` (`7.95s`, 1 pytest deprecation warning on `starlette`/`httpx`).
 - **Backend Offline Suite (`pytest --ignore=tests/test_hardware_live.py -v`, `ZOR_DISABLE_POWER_EXECUTION=1`):** `21 passed` (`4.82s`, 1 pytest deprecation warning on `starlette`/`httpx`).
 - **Frontend TypeScript (`npm run typecheck`):** `0` errors, `0` warnings.
 - **Frontend ESLint (`npm run lint`, `eslint src --max-warnings 0`):** `0` errors, `0` warnings.
-- **Frontend Unit Tests (`npm test`, Vitest `v3.2.7`):** `25 passed` across `4` test files (`655ms`: `history.test.ts` `5`, `alert.test.ts` `6`, `snapshot.test.ts` `9`, `unauthenticated.test.ts` `5`).
-- **Frontend Production Build (`npm run build`, Vite `v6.4.6`):** `2274` modules transformed cleanly in `5.85s` (`dist/index.html` `1.40 kB`, CSS `33.91 kB`, app `500.04 kB`, ECharts `534.76 kB`).
-- **15-Screen Visual QA (`v1.1.0` live capture inspection):** All 15 desktop screens (`1280x800`, Light & Dark themes), `390px` mobile Overview, and operational states inspected; 4 README showcase PNGs refreshed in `docs/assets/` (`Docs Assets Sign-Off: Approved`, `Full 15-Screen UI QA Sign-Off: Conditional Pass` with 1 non-blocking `Processor` X-axis live-tick overlap noted).
+- **Frontend Unit Tests (`npm test`, Vitest `v3.2.7`):** `25 passed` across `4` test files (`668ms`: `history.test.ts` `5`, `alert.test.ts` `6`, `snapshot.test.ts` `9`, `unauthenticated.test.ts` `5`).
+- **Frontend Production Build (`npm run build`, Vite `v6.4.6`):** `2274` modules transformed cleanly in `6.03s` (`dist/index.html` `1.40 kB`, CSS `33.91 kB`, app `500.25 kB`, ECharts `534.76 kB`).
+- **Playwright E2E (`npm run test:e2e`) & Live 15-Screen Verification:** `2 passed` (`4.0s`) + live Chromium `live_verify.mjs` (`0` page errors, `0` console errors, `0` mobile overflow at `390px`, `commandPaletteNavOk: true`, `servicesFilterOk: true`, `disposableKillVerified: true`, `LEAKED_PROCESSES=0`).
+- **15-Screen Visual QA (`v1.1.1` screenshot re-verification):** Inspected `screen-processor.png`, `screen-memory.png`, `screen-battery.png`, `screen-storage.png`, and `docs/assets/` — `normalizeXAxis` (`axisLabel.hideOverlap: true` in [EChart.tsx](frontend/src/components/charts/EChart.tsx)) eliminated rightmost time-tick overlap cleanly (**Full 15-Screen Visual QA: PASS**).
 
 ### `v1.0.0` Baseline End-to-End & Packaging Checks
 - **Playwright E2E Suite (`npm run test:e2e`):** `2 passed` (`4.2s`).
