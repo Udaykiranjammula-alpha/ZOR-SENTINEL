@@ -22,15 +22,15 @@ interface BloomLevel {
 
 const DEFAULT_CONFIG: PostProcessConfig = {
   enabled: true,
-  msaaSamples: 2,
+  msaaSamples: 4,
   bloomLevels: 4,
-  bloomThreshold: 0.92,
-  bloomKnee: 0.42,
-  bloomStrength: 0.22,
-  caStrength: 0.55,
-  vignetteStrength: 0.6,
-  grainStrength: 0.014,
-  exposure: 1.04,
+  bloomThreshold: 0.94,
+  bloomKnee: 0.36,
+  bloomStrength: 0.16,
+  caStrength: 0.16,
+  vignetteStrength: 0.56,
+  grainStrength: 0.012,
+  exposure: 1.06,
 };
 
 const QUAD_VERTEX_SHADER = /* glsl */ `
@@ -262,15 +262,61 @@ export class SentinelPostPipeline {
           return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
         }
 
+        float luma(vec3 rgb) {
+          return dot(rgb, vec3(0.299, 0.587, 0.114));
+        }
+
+        vec3 sampleFxaa(sampler2D tex, vec2 uv, vec2 res) {
+          vec2 texel = 1.0 / max(res, vec2(2.0));
+          vec3 rgbM = texture2D(tex, uv).rgb;
+          vec3 rgbNW = texture2D(tex, uv + vec2(-1.0, -1.0) * texel).rgb;
+          vec3 rgbNE = texture2D(tex, uv + vec2(1.0, -1.0) * texel).rgb;
+          vec3 rgbSW = texture2D(tex, uv + vec2(-1.0, 1.0) * texel).rgb;
+          vec3 rgbSE = texture2D(tex, uv + vec2(1.0, 1.0) * texel).rgb;
+
+          float lNW = luma(rgbNW);
+          float lNE = luma(rgbNE);
+          float lSW = luma(rgbSW);
+          float lSE = luma(rgbSE);
+          float lM = luma(rgbM);
+
+          float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+          float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+          if (lMax - lMin < max(0.035, lMax * 0.08)) {
+            return rgbM;
+          }
+
+          vec2 dir = vec2(
+            -((lNW + lNE) - (lSW + lSE)),
+            (lNW + lSW) - (lNE + lSE)
+          );
+          float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+          float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+          dir = clamp(dir * rcpDirMin, vec2(-5.5), vec2(5.5)) * texel;
+
+          vec3 rgbA = 0.5 * (
+            texture2D(tex, uv + dir * (1.0 / 3.0 - 0.5)).rgb +
+            texture2D(tex, uv + dir * (2.0 / 3.0 - 0.5)).rgb
+          );
+          vec3 rgbB = rgbA * 0.5 + 0.25 * (
+            texture2D(tex, uv + dir * -0.5).rgb +
+            texture2D(tex, uv + dir * 0.5).rgb
+          );
+          float lB = luma(rgbB);
+          return (lB < lMin || lB > lMax) ? rgbA : rgbB;
+        }
+
         void main() {
           vec2 d = vUv - 0.5;
           float r2 = dot(d, d);
-          float ca = uCA * (0.30 + r2 * 2.6) * 0.0013;
+          float ca = uCA * (0.24 + r2 * 1.8) * 0.001;
 
-          vec3 c;
-          c.r = texture2D(tS, vUv + d * ca).r;
-          c.g = texture2D(tS, vUv).g;
-          c.b = texture2D(tS, vUv - d * ca).b;
+          vec3 base = sampleFxaa(tS, vUv, uRes);
+          vec3 c = base;
+          if (uCA > 0.01) {
+            c.r = texture2D(tS, vUv + d * ca).r * 0.45 + base.r * 0.55;
+            c.b = texture2D(tS, vUv - d * ca).b * 0.45 + base.b * 0.55;
+          }
 
           c += texture2D(tB, vUv).rgb * uBloom;
           c = max(c, vec3(0.0)) * uExp;
@@ -278,9 +324,9 @@ export class SentinelPostPipeline {
 
           float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
           c = mix(vec3(l), c, uSat);
-          /* Cool slate-cyan shadows and warm amber highlights */
-          c = mix(c, c * vec3(0.78, 1.02, 1.12), smoothstep(0.55, 0.0, l) * 0.72);
-          c = mix(c, c * vec3(1.04, 0.995, 0.96), smoothstep(0.50, 1.0, l) * 0.28);
+          /* Cool studio shadow discipline + subtle warm specular metallic balance */
+          c = mix(c, c * vec3(0.84, 1.0, 1.08), smoothstep(0.52, 0.0, l) * 0.58);
+          c = mix(c, c * vec3(1.03, 1.0, 0.97), smoothstep(0.52, 1.0, l) * 0.22);
 
           float vig = smoothstep(1.24, 0.28, length(d * vec2(1.0, 0.94)) * 1.42);
           c *= mix(1.0, vig, clamp(uVig, 0.0, 1.0));

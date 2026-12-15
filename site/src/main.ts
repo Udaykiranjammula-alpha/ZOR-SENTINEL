@@ -354,7 +354,7 @@ function buildApp(): void {
 
         <button type="button" class="peek" id="peek-lab-btn" data-rv="fade" data-cursor aria-label="Open full-screen 3D Hardware Lab">
           <span class="peek-fr">
-            <img src="${createPeekPreviewDataUrl()}" alt="" loading="eager" decoding="sync" />
+            <img id="peek-lab-img" src="${createPeekPreviewDataUrl()}" alt="" loading="eager" decoding="sync" />
             <span class="peek-play"><span id="peek-play-icon"></span></span>
           </span>
           <span class="peek-cap">
@@ -940,8 +940,13 @@ function buildApp(): void {
         inspectCard: document.getElementById('inspect-sub-card'),
         inspectRight: document.getElementById('inspect-bottom-right'),
       });
+      const peekSnap = world.getInitialSnapshotUrl();
+      const peekImg = document.getElementById('peek-lab-img') as HTMLImageElement | null;
+      if (peekSnap && peekImg) {
+        peekImg.src = peekSnap;
+      }
       setPreloaderProgress(100);
-      window.setTimeout(() => dismissPreloader(shotIndex !== null || reducedMotion), shotIndex !== null || reducedMotion ? 0 : 240);
+      dismissPreloader(shotIndex !== null || reducedMotion);
     } catch {
       setWebglControlsEnabled(false);
       setPreloaderProgress(100);

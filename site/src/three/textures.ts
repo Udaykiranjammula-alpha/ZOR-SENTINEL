@@ -805,7 +805,7 @@ export function buildStudioEnvironment(renderer: THREE.WebGLRenderer): {
   envScene.add(winAnchor);
 
   const paneGeom = new THREE.PlaneGeometry(1.12, 1.24);
-  const paneColor = new THREE.Color().setRGB(2.9, 3.25, 3.65, THREE.LinearSRGBColorSpace);
+  const paneColor = new THREE.Color().setRGB(3.8, 4.15, 4.55, THREE.LinearSRGBColorSpace);
   const paneMat = new THREE.MeshBasicMaterial({
     color: paneColor,
     side: THREE.DoubleSide,
@@ -826,21 +826,21 @@ export function buildStudioEnvironment(renderer: THREE.WebGLRenderer): {
     }
   }
 
-  /* Cool slate-silver side rim card (crisp chamfer edge separation without harsh orange glare) */
-  addCard(3.4, 5.2, [6.6, 2.8, 1.8], [0.95, 1.18, 1.48]);
+  /* Cool titanium chamfer edge rim card + rear studio kicker */
+  addCard(3.8, 5.6, [6.6, 2.9, 1.6], [1.45, 1.72, 2.08]);
 
   /* Restrained warm copper-ember rear exhaust accent card */
-  addCard(2.6, 2.4, [0.2, 0.75, -6.5], [1.18, 0.52, 0.22]);
+  addCard(3.2, 2.8, [0.2, 0.85, -6.4], [1.32, 0.58, 0.24]);
 
   /* Overhead softbox strip */
-  addCard(7.8, 2.4, [0, 6.6, 0.6], [0.68, 0.75, 0.86]);
+  addCard(8.2, 2.4, [0, 6.8, 0.4], [0.92, 1.02, 1.16]);
 
   /* Ground bounce card */
-  addCard(9.0, 9.0, [0, -4.4, 0], [0.08, 0.095, 0.12]);
+  addCard(9.0, 9.0, [0, -4.4, 0], [0.06, 0.075, 0.095]);
 
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   pmremGenerator.compileCubemapShader();
-  const envRT = pmremGenerator.fromScene(envScene, 0.008);
+  const envRT = pmremGenerator.fromScene(envScene, 0.006);
 
   for (const geom of disposableGeoms) {
     geom.dispose();
@@ -921,37 +921,24 @@ export function createSkyDomeTexture(): THREE.CanvasTexture {
   const c = createCanvas(W, H);
   const ctx = getCtx2d(c);
 
+  /* Pure studio obsidian-slate zenith smoothly meeting horizon & scene fog (#06090e) */
   const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0.0, '#04070b');
-  sky.addColorStop(0.24, '#081018');
-  sky.addColorStop(0.46, '#0d1a24');
-  sky.addColorStop(0.56, '#14242f');
-  sky.addColorStop(0.68, '#0b141c');
-  sky.addColorStop(0.84, '#070b10');
-  sky.addColorStop(1.0, '#070b10');
+  sky.addColorStop(0.0, '#040609');
+  sky.addColorStop(0.32, '#070c12');
+  sky.addColorStop(0.54, '#0c1520');
+  sky.addColorStop(0.7, '#080e15');
+  sky.addColorStop(0.86, '#06090e');
+  sky.addColorStop(1.0, '#06090e');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
 
-  /* Subtle warm ember atmospheric diffusion near the upper-right eclipse azimuth */
-  const scatter = ctx.createRadialGradient(W * 0.71, H * 0.36, 8, W * 0.71, H * 0.36, W * 0.28);
-  scatter.addColorStop(0.0, 'rgba(204, 72, 34, 0.22)');
-  scatter.addColorStop(0.42, 'rgba(130, 44, 24, 0.09)');
-  scatter.addColorStop(1.0, 'rgba(10, 16, 22, 0.0)');
+  /* Quiet directional studio ambient scatter behind right hardware theater */
+  const scatter = ctx.createRadialGradient(W * 0.64, H * 0.44, 12, W * 0.64, H * 0.44, W * 0.32);
+  scatter.addColorStop(0.0, 'rgba(34, 62, 92, 0.24)');
+  scatter.addColorStop(0.5, 'rgba(18, 30, 44, 0.1)');
+  scatter.addColorStop(1.0, 'rgba(6, 9, 14, 0.0)');
   ctx.fillStyle = scatter;
   ctx.fillRect(0, 0, W, H);
-
-  /* Crisp distant cold starlight pinpoints in the upper dome */
-  const rnd = mulberry32(9081);
-  for (let i = 0; i < 190; i += 1) {
-    const x = rnd() * W;
-    const y = rnd() * H * 0.44;
-    const r = rnd() < 0.14 ? 1.15 : 0.65;
-    const alpha = (0.12 + rnd() * 0.48) * (1 - y / (H * 0.48));
-    ctx.fillStyle = rnd() < 0.25 ? `rgba(176, 214, 255, ${alpha.toFixed(3)})` : `rgba(226, 234, 242, ${alpha.toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
-    ctx.fill();
-  }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -960,59 +947,21 @@ export function createSkyDomeTexture(): THREE.CanvasTexture {
 }
 
 export function createHorizonSilhouetteTexture(): THREE.CanvasTexture {
-  const W = 2048;
-  const H = 384;
+  const W = 1024;
+  const H = 256;
   const c = createCanvas(W, H);
   const ctx = getCtx2d(c);
-  const rnd = mulberry32(5521);
 
-  const drawRidgeLayer = (baseY: number, amp: number, fillTop: string, fillBot: string, rimAlpha: number, seedOffset: number) => {
-    const pts: Array<[number, number]> = [];
-    const steps = 112;
-    for (let i = 0; i <= steps; i += 1) {
-      const t = i / steps;
-      const x = t * W;
-      const envelope =
-        Math.sin(t * Math.PI * 1.1 + seedOffset) * 0.42 +
-        Math.sin(t * Math.PI * 4.3 + seedOffset * 1.7) * 0.28 +
-        Math.sin(t * Math.PI * 11.7 + seedOffset * 0.9) * 0.16 +
-        (rnd() - 0.5) * 0.18;
-      /* Stepped industrial terrace ridges + subtle natural valley center */
-      const centerDip = 1.0 - Math.exp(-Math.pow((t - 0.5) * 3.1, 2)) * 0.34;
-      const y = baseY - (envelope * amp * 0.5 + amp * 0.48) * centerDip;
-      pts.push([x, clamp(y, 18, H - 10)]);
-    }
-
-    const grad = ctx.createLinearGradient(0, baseY - amp, 0, H);
-    grad.addColorStop(0.0, fillTop);
-    grad.addColorStop(1.0, fillBot);
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.moveTo(0, H);
-    for (const [x, y] of pts) {
-      ctx.lineTo(x, y);
-    }
-    ctx.lineTo(W, H);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = `rgba(116, 152, 178, ${rimAlpha.toFixed(3)})`;
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    for (let i = 0; i < pts.length; i += 1) {
-      const [x, y] = pts[i];
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  };
-
-  drawRidgeLayer(H * 0.72, 118, 'rgba(13, 23, 31, 0.72)', 'rgba(7, 11, 16, 0.96)', 0.12, 0.4);
-  drawRidgeLayer(H * 0.8, 86, 'rgba(9, 15, 21, 0.94)', 'rgba(6, 10, 15, 1.0)', 0.18, 2.3);
+  /* Subtle studio horizon floor fade without jagged silhouettes or line noise */
+  const fade = ctx.createLinearGradient(0, 0, 0, H);
+  fade.addColorStop(0.0, 'rgba(6, 9, 14, 0.0)');
+  fade.addColorStop(0.52, 'rgba(8, 14, 21, 0.34)');
+  fade.addColorStop(1.0, 'rgba(6, 9, 14, 0.96)');
+  ctx.fillStyle = fade;
+  ctx.fillRect(0, 0, W, H);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tex;
 }
@@ -1025,62 +974,14 @@ export function createApertureDiscTexture(): THREE.CanvasTexture {
   const cy = S * 0.5;
   const R = S * 0.48;
 
-  /* Outer warm diffused crimson-ember atmospheric corona */
-  const corona = ctx.createRadialGradient(cx, cy, R * 0.24, cx, cy, R);
-  corona.addColorStop(0.0, 'rgba(255, 118, 64, 0.44)');
-  corona.addColorStop(0.42, 'rgba(214, 62, 28, 0.24)');
-  corona.addColorStop(0.72, 'rgba(118, 26, 14, 0.08)');
-  corona.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
-  ctx.fillStyle = corona;
+  /* Serene out-of-focus studio backlight rim corona (zero hard planetary shapes) */
+  const halo = ctx.createRadialGradient(cx, cy, R * 0.02, cx, cy, R);
+  halo.addColorStop(0.0, 'rgba(232, 92, 42, 0.34)');
+  halo.addColorStop(0.28, 'rgba(196, 62, 26, 0.18)');
+  halo.addColorStop(0.62, 'rgba(92, 28, 16, 0.05)');
+  halo.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  ctx.fillStyle = halo;
   ctx.fillRect(0, 0, S, S);
-
-  /* Crisp sculpted silicon-lunar crimson core disc with lithographic depth */
-  const discR = R * 0.44;
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(cx, cy, discR, 0, TAU);
-  ctx.clip();
-
-  const body = ctx.createRadialGradient(
-    cx - discR * 0.28,
-    cy - discR * 0.26,
-    discR * 0.08,
-    cx + discR * 0.12,
-    cy + discR * 0.14,
-    discR * 1.15,
-  );
-  body.addColorStop(0.0, '#ffae78');
-  body.addColorStop(0.32, '#ea6634');
-  body.addColorStop(0.68, '#962814');
-  body.addColorStop(1.0, '#360c07');
-  ctx.fillStyle = body;
-  ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
-
-  /* Subtle dark maria / wafer lithography patches clipped inside disc */
-  const mariaNoise = fbmCanvas(256, 256, 841, 4, 6, 1.25);
-  ctx.globalCompositeOperation = 'multiply';
-  ctx.globalAlpha = 0.42;
-  ctx.drawImage(mariaNoise, cx - discR, cy - discR, discR * 2, discR * 2);
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = 1.0;
-
-  /* Precision concentric reticle micro-bands subtly engraved inside the disc */
-  for (const frac of [0.38, 0.64, 0.86]) {
-    ctx.strokeStyle = 'rgba(255, 198, 152, 0.14)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, discR * frac, 0, TAU);
-    ctx.stroke();
-  }
-
-  /* Soft limb feather for realistic optical atmospheric edge */
-  const limb = ctx.createRadialGradient(cx, cy, discR * 0.72, cx, cy, discR);
-  limb.addColorStop(0.0, 'rgba(0, 0, 0, 0.0)');
-  limb.addColorStop(0.86, 'rgba(54, 12, 8, 0.22)');
-  limb.addColorStop(1.0, 'rgba(24, 6, 4, 0.64)');
-  ctx.fillStyle = limb;
-  ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
-  ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1095,57 +996,13 @@ export function createPeekPreviewDataUrl(): string {
   const c = createCanvas(W, H);
   const ctx = getCtx2d(c);
 
-  /* Moody dark architectural lab thumbnail echoing hero atmosphere */
-  const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0.0, '#070c12');
-  bg.addColorStop(0.55, '#0e1b24');
-  bg.addColorStop(1.0, '#05080c');
+  /* Calm studio obsidian base placeholder while frame 1 live WebGL snapshot captures */
+  const bg = ctx.createRadialGradient(W * 0.52, H * 0.48, 8, W * 0.52, H * 0.48, W * 0.6);
+  bg.addColorStop(0.0, '#101824');
+  bg.addColorStop(0.55, '#090e15');
+  bg.addColorStop(1.0, '#05070b');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
-
-  /* Upper-right ember wafer eclipse */
-  const halo = ctx.createRadialGradient(W * 0.76, H * 0.3, 4, W * 0.76, H * 0.3, 98);
-  halo.addColorStop(0.0, 'rgba(255, 146, 86, 0.82)');
-  halo.addColorStop(0.28, 'rgba(218, 72, 34, 0.42)');
-  halo.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
-  ctx.fillStyle = halo;
-  ctx.fillRect(0, 0, W, H);
-
-  ctx.fillStyle = '#e86838';
-  ctx.beginPath();
-  ctx.arc(W * 0.76, H * 0.3, 24, 0, TAU);
-  ctx.fill();
-
-  /* Architectural monolith tiers silhouette + edge rims */
-  const cx = W * 0.48;
-  const drawTier = (w: number, y: number, h: number, fill: string, rim: string) => {
-    const x = cx - w * 0.5;
-    ctx.fillStyle = fill;
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = rim;
-    ctx.fillRect(x, y, w, 1.5);
-  };
-
-  drawTier(240, 186, 48, '#0b1017', 'rgba(130, 168, 206, 0.36)');
-  drawTier(172, 142, 46, '#101722', 'rgba(156, 196, 232, 0.45)');
-  drawTier(116, 98, 46, '#151e2c', 'rgba(196, 224, 246, 0.58)');
-  drawTier(64, 72, 28, '#1a2433', 'rgba(125, 211, 252, 0.72)');
-
-  /* Illuminated vertical cryo + amber telemetry slit apertures */
-  ctx.fillStyle = 'rgba(255, 138, 72, 0.88)';
-  ctx.fillRect(cx - 46, 152, 5, 22);
-  ctx.fillRect(cx + 41, 152, 5, 22);
-  ctx.fillStyle = 'rgba(105, 188, 255, 0.92)';
-  ctx.fillRect(cx - 16, 112, 32, 4);
-  ctx.fillRect(cx - 88, 198, 22, 3);
-  ctx.fillRect(cx + 66, 198, 22, 3);
-
-  /* Orbital containment wireframe hint */
-  ctx.strokeStyle = 'rgba(92, 165, 235, 0.32)';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.ellipse(cx, 156, 144, 34, -0.08, 0, TAU);
-  ctx.stroke();
 
   return c.toDataURL('image/png');
 }

@@ -148,27 +148,26 @@ export function createSiliconDieMaterial(accentHex = 0x0a84ff): {
       float packet = smoothstep(0.68, 0.99, packetA * packetB);
       float busPulse = smoothstep(0.65, 1.0, sin((vUv.x + vUv.y) * 20.0 - uTime * (3.2 + load * 4.5))) * busMask;
 
-      /* Thin-film iridescent Fresnel rim */
+      /* Restrained brushed optical Fresnel rim & deep obsidian silicon wafer */
       vec3 n = normalize(vNormalDir);
       vec3 v = normalize(vViewDir);
       float ndotv = max(dot(n, v), 0.0);
-      float fresnel = pow(1.0 - ndotv, 2.6);
-      vec3 thinFilm = 0.5 + 0.5 * cos(6.28318 * (ndotv * 1.15 + vec3(0.0, 0.33, 0.67)));
-      vec3 iridTint = mix(uColor, thinFilm * vec3(0.75, 0.92, 1.1), 0.42);
+      float fresnel = pow(1.0 - ndotv, 3.0);
+      vec3 iridTint = mix(uColor, vec3(0.72, 0.82, 0.94), 0.52);
 
-      /* Dark silicon wafer substrate + HDR-capable active compute emission */
-      vec3 siliconBase = vec3(0.032, 0.044, 0.068) + vec3(0.015, 0.024, 0.04) * nanoGrid;
-      float hdrBoost = 1.0 + smoothstep(0.25, 1.0, load) * 1.15;
+      /* Deep etched charcoal silicon substrate + delicate telemetry hairline pulses */
+      vec3 siliconBase = vec3(0.022, 0.028, 0.04) + vec3(0.01, 0.015, 0.024) * nanoGrid;
+      float hdrBoost = 0.75 + smoothstep(0.35, 1.0, load) * 0.65;
       vec3 traceGlow = uColor * (
-        macroBlock * (0.34 + load * 0.62) +
-        subTile * (0.16 + load * 0.38) +
-        nanoGrid * (0.06 + load * 0.14)
+        macroBlock * (0.18 + load * 0.34) +
+        subTile * (0.08 + load * 0.22) +
+        nanoGrid * (0.04 + load * 0.09)
       ) * hdrBoost;
-      vec3 packetGlow = mix(uColor, vec3(0.82, 0.95, 1.0), 0.48) * (
-        packet * (0.42 + load * 1.18) +
-        busPulse * (0.55 + load * 1.15)
+      vec3 packetGlow = mix(uColor, vec3(0.84, 0.93, 1.0), 0.45) * (
+        packet * (0.22 + load * 0.68) +
+        busPulse * (0.34 + load * 0.72)
       ) * hdrBoost;
-      vec3 rimGlow = iridTint * fresnel * (0.78 + load * 0.32);
+      vec3 rimGlow = iridTint * fresnel * (0.48 + load * 0.24);
 
       vec3 finalColor = siliconBase + traceGlow + packetGlow + rimGlow;
       gl_FragColor = vec4(finalColor, 1.0);
@@ -358,8 +357,8 @@ export function createParticleFieldMaterial(): {
       gl_Position = projectionMatrix * mvPos;
 
       float dist = max(1.0, -mvPos.z);
-      gl_PointSize = clamp(aSize * uPixelRatio * (185.0 / dist), 1.5, 18.0);
-      vAlpha = 0.42 + 0.35 * sin(uTime * 1.4 + aPhase * 3.0);
+      gl_PointSize = clamp(aSize * uPixelRatio * (92.0 / dist), 1.0, 5.2);
+      vAlpha = 0.16 + 0.14 * sin(uTime * 1.2 + aPhase * 3.0);
     }
   `;
 

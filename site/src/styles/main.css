@@ -200,7 +200,7 @@ body.inspect-active .world-canvas:active {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: opacity 0.65s var(--ease), visibility 0.65s;
+  transition: opacity 0.28s var(--ease), visibility 0.28s;
 }
 
 .preloader.done {
@@ -1184,30 +1184,30 @@ body.webgl-unavailable .nogl-schematic svg {
 .sec::before {
   content: '';
   position: absolute;
-  inset: -18% -4%;
+  inset: -16% -4%;
   z-index: -1;
   pointer-events: none;
   background: radial-gradient(
-    110% 62% at 28% 50%,
-    rgba(4, 7, 10, 0.9),
-    rgba(4, 7, 10, 0.64) 44%,
-    rgba(4, 7, 10, 0.18) 76%,
+    118% 74% at 40% 50%,
+    rgba(4, 7, 10, 0.94),
+    rgba(4, 7, 10, 0.8) 54%,
+    rgba(4, 7, 10, 0.34) 82%,
     rgba(4, 7, 10, 0)
   );
-  -webkit-mask-image: linear-gradient(transparent, #000 38%);
-  mask-image: linear-gradient(transparent, #000 38%);
+  -webkit-mask-image: linear-gradient(transparent, #000 32%);
+  mask-image: linear-gradient(transparent, #000 32%);
 }
 
 #gallery::before {
-  background: radial-gradient(108% 64% at 50% 50%, rgba(4, 7, 10, 0.78), rgba(4, 7, 10, 0.48) 54%, rgba(4, 7, 10, 0));
+  background: radial-gradient(122% 76% at 50% 50%, rgba(4, 7, 10, 0.94), rgba(4, 7, 10, 0.82) 64%, rgba(4, 7, 10, 0.16));
 }
 
 #telemetry::before {
-  background: radial-gradient(112% 70% at 50% 44%, rgba(4, 7, 10, 0.92), rgba(4, 7, 10, 0.72) 58%, rgba(4, 7, 10, 0));
+  background: radial-gradient(122% 78% at 50% 46%, rgba(4, 7, 10, 0.96), rgba(4, 7, 10, 0.86) 66%, rgba(4, 7, 10, 0.22));
 }
 
 #security::before {
-  background: radial-gradient(112% 70% at 50% 48%, rgba(4, 7, 10, 0.9), rgba(4, 7, 10, 0.68) 58%, rgba(4, 7, 10, 0));
+  background: radial-gradient(122% 78% at 50% 48%, rgba(4, 7, 10, 0.94), rgba(4, 7, 10, 0.82) 64%, rgba(4, 7, 10, 0.18));
 }
 
 #download::before {
