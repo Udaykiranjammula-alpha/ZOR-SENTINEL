@@ -108,6 +108,11 @@ const ACT_POSES: ActPose[] = [
 
 export class SentinelWorld {
   private stageTargetEl: HTMLElement | null = null;
+  private stageTopEl: HTMLElement | null = null;
+  private stageBottomEl: HTMLElement | null = null;
+  private inspectTopEl: HTMLElement | null = null;
+  private inspectBottomEl: HTMLElement | null = null;
+  private inspectRightEl: HTMLElement | null = null;
   private readonly callbacks: WorldCallbacks;
 
   private readonly renderer: THREE.WebGLRenderer;
@@ -328,6 +333,23 @@ export class SentinelWorld {
     }
   }
 
+  public attachHudElements(els: {
+    stageTop?: HTMLElement | null;
+    stageBottom?: HTMLElement | null;
+    inspectTop?: HTMLElement | null;
+    inspectBottom?: HTMLElement | null;
+    inspectRight?: HTMLElement | null;
+  }): void {
+    this.stageTopEl = els.stageTop ?? null;
+    this.stageBottomEl = els.stageBottom ?? null;
+    this.inspectTopEl = els.inspectTop ?? null;
+    this.inspectBottomEl = els.inspectBottom ?? null;
+    this.inspectRightEl = els.inspectRight ?? null;
+    if (this.reducedMotion) {
+      this.renderFrame(performance.now());
+    }
+  }
+
   public setHoverPaused(paused: boolean, snapInertia = false): void {
     this.hoverPaused = paused;
     if (paused && snapInertia) {
@@ -514,6 +536,7 @@ export class SentinelWorld {
       this.camera.aspect = w / h;
       this.camera.updateProjectionMatrix();
       this.particleUniforms.uPixelRatio.value = this.getEffectivePixelRatio();
+      this.particles.visible = this.quality === 'high' || w >= 480;
       if (this.reducedMotion) this.renderFrame(performance.now());
     };
     window.addEventListener('resize', onResize);
@@ -748,8 +771,23 @@ export class SentinelWorld {
     if (!this.inspectMode && this.stageTargetEl) {
       const rect = this.stageTargetEl.getBoundingClientRect();
       if (rect.width > 120 && rect.height > 120 && rect.bottom > 68 && rect.top < h - 20) {
+        let topInset = 44;
+        if (this.stageTopEl) {
+          const topRect = this.stageTopEl.getBoundingClientRect();
+          if (topRect.height > 0) {
+            topInset = Math.max(32, topRect.bottom - rect.top + 8);
+          }
+        }
+        let bottomInset = 50;
+        if (this.stageBottomEl) {
+          const botRect = this.stageBottomEl.getBoundingClientRect();
+          if (botRect.height > 0) {
+            bottomInset = Math.max(40, rect.bottom - botRect.top + 8);
+          }
+        }
+        const openH = Math.max(120, rect.height - topInset - bottomInset);
         const cx = rect.left + rect.width * 0.5;
-        const cy = rect.top + rect.height * 0.5;
+        const cy = rect.top + topInset + openH * 0.5;
         const exitFrac = Math.min(1, Math.max(0, (rect.bottom - 70) / 150));
         const enterFrac = Math.min(1, Math.max(0, (h - 20 - rect.top) / 100));
         const blend = Math.min(exitFrac, enterFrac);
@@ -757,28 +795,45 @@ export class SentinelWorld {
         desiredOffX = (w * 0.5 - cx) * blend;
         desiredOffY = (h * 0.5 - cy) * blend;
 
-        // Exact angular fit for the rig inside #hero-stage across all aspect ratios
-        const pxPerUnitMax = Math.min((rect.width * 0.84) / 4.95, (rect.height * 0.72) / 3.55);
+        // Exact angular fit for the rig inside #hero-stage open window across all aspect ratios
+        const pxPerUnitMax = Math.min((rect.width * 0.82) / 4.85, (openH * 0.86) / 3.15);
         const fitDist = h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax));
-        computedFitDist = fitDist * blend;
+        computedFitDist = fitDist * (1 + this.currentExplode * 0.12) * blend;
       }
     } else if (this.inspectMode) {
       // Safe open canvas area in 3D Lab excluding top/bottom HUD overlays
       const isCompactH = h <= 540;
       const isNarrowW = w <= 640;
-      const topSafe = isNarrowW ? 120 : isCompactH ? 76 : 74;
-      const bottomSafe = isNarrowW ? 185 : isCompactH ? 96 : w <= 1024 ? 195 : 140;
-      const availW = w * (w > 1024 ? 0.76 : 0.9);
-      const availH = Math.max(160, h - topSafe - bottomSafe);
+      let topSafe = isNarrowW ? 76 : isCompactH ? 46 : 68;
+      if (this.inspectTopEl) {
+        const topRect = this.inspectTopEl.getBoundingClientRect();
+        if (topRect.height > 0) {
+          topSafe = Math.max(40, topRect.bottom + 8);
+        }
+      }
+      let bottomSafe = isNarrowW ? 190 : isCompactH ? 96 : w <= 1024 ? 190 : 134;
+      if (isNarrowW && this.inspectBottomEl) {
+        const botRect = this.inspectBottomEl.getBoundingClientRect();
+        if (botRect.height > 0) {
+          bottomSafe = Math.max(120, h - botRect.top + 8);
+        }
+      } else if (isCompactH && this.inspectRightEl) {
+        const rightRect = this.inspectRightEl.getBoundingClientRect();
+        if (rightRect.height > 0) {
+          bottomSafe = Math.max(78, h - rightRect.top + 8);
+        }
+      }
+      const availW = w * (w > 1024 ? 0.78 : isNarrowW ? 0.84 : 0.88);
+      const availH = Math.max(140, h - topSafe - bottomSafe);
       const safeCenterY = topSafe + availH * 0.5;
 
       desiredOffX = w > 1024 ? -w * 0.055 : 0;
       desiredOffY = h * 0.5 - safeCenterY;
 
-      const pxPerUnitMax = Math.min(availW / 4.75, availH / 3.4);
-      computedFitDist = h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax));
-      if (this.activeSubsystem) {
-        computedFitDist *= 0.85;
+      const pxPerUnitMax = Math.min(availW / 4.85, availH / 3.45);
+      computedFitDist = (h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax))) * (1 + this.currentExplode * 0.12);
+      if (this.activeSubsystem && w >= 960 && h > 540) {
+        computedFitDist *= 0.9;
       }
     } else if (w < 768) {
       // Background scroll choreography on narrow screens

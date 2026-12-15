@@ -642,78 +642,218 @@ function buildApp(): void {
     );
     const subcardRect =
       !inspectMode && stageSubcard?.classList.contains('open') ? stageSubcard.getBoundingClientRect() : null;
-    const heroTopRect =
-      heroVisible && heroStage ? document.getElementById('stage-top-bar')?.getBoundingClientRect() ?? null : null;
-    const heroBottomRect =
-      heroVisible && heroStage ? document.getElementById('stage-bottom-hud')?.getBoundingClientRect() ?? null : null;
 
-    const inspectCardRect = inspectMode
-      ? document.getElementById('inspect-sub-card')?.getBoundingClientRect() ?? null
-      : null;
-    const inspectTopRect = inspectMode
-      ? document.querySelector('.inspect-topbar')?.getBoundingClientRect() ?? null
-      : null;
-    const inspectBottomRightRect = inspectMode
-      ? document.getElementById('inspect-bottom-right')?.getBoundingClientRect() ?? null
-      : null;
+    const getVisibleRect = (node: Element | null): DOMRect | null => {
+      if (!node) return null;
+      const style = window.getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden') return null;
+      const r = node.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 ? r : null;
+    };
 
-    const overlapsRect = (x: number, y: number, r: DOMRect | null, padX = 24, padY = 14) =>
-      Boolean(r && x >= r.left - padX && x <= r.right + padX && y >= r.top - padY && y <= r.bottom + padY);
+    const heroObstacles: DOMRect[] = [];
+    if (heroVisible) {
+      const statusR = getVisibleRect(document.getElementById('stage-status'));
+      const actionsR = getVisibleRect(document.querySelector('.stage-top-actions'));
+      const modeBarR = getVisibleRect(document.getElementById('mode-buttons'));
+      const hintR = getVisibleRect(document.querySelector('#stage-bottom-hud .pill'));
+      if (statusR) heroObstacles.push(statusR);
+      if (actionsR) heroObstacles.push(actionsR);
+      if (modeBarR) heroObstacles.push(modeBarR);
+      if (hintR) heroObstacles.push(hintR);
+    }
+
+    const inspectTopRect = inspectMode ? getVisibleRect(document.querySelector('.inspect-topbar')) : null;
+    const inspectCardRect = inspectMode ? getVisibleRect(document.getElementById('inspect-sub-card')) : null;
+    const inspectBottomRightRect = inspectMode ? getVisibleRect(document.getElementById('inspect-bottom-right')) : null;
+    const inspectObstacles: DOMRect[] = [];
+    if (inspectTopRect) inspectObstacles.push(inspectTopRect);
+    if (inspectCardRect) inspectObstacles.push(inspectCardRect);
+    if (inspectBottomRightRect) inspectObstacles.push(inspectBottomRightRect);
 
     const activePinId = inspectMode ? labFocusedSubsystem : heroFocusedSubsystem;
 
-    points.forEach((pt) => {
+    const containerLeft = inspectMode ? 0 : (heroRect?.left ?? 0);
+    const containerRight = inspectMode ? window.innerWidth : (heroRect?.right ?? window.innerWidth);
+    const containerTop = inspectMode ? 0 : Math.max(64, heroRect?.top ?? 0);
+    const containerBottom = inspectMode ? window.innerHeight : Math.min(window.innerHeight, heroRect?.bottom ?? window.innerHeight);
+    const containerMidY = (containerTop + containerBottom) * 0.5;
+
+    interface PlacedPin {
+      id: SubsystemId;
+      pin: HTMLButtonElement;
+      x: number;
+      y: number;
+      hw: number;
+      hh: number;
+      idx: number;
+      safeLeft: number;
+      safeRight: number;
+      safeTop: number;
+      safeBottom: number;
+    }
+
+    const placed: PlacedPin[] = [];
+    const hiddenPins: HTMLButtonElement[] = [];
+
+    const hidePin = (pin: HTMLButtonElement) => {
+      pin.style.visibility = 'hidden';
+      pin.style.opacity = '0';
+      pin.style.pointerEvents = 'none';
+      pin.tabIndex = -1;
+      pin.setAttribute('aria-hidden', 'true');
+      pin.style.transform = 'translate3d(-999px, -999px, 0)';
+    };
+
+    points.forEach((pt, idx) => {
       const pin = pinElements.get(pt.id);
       if (!pin) return;
 
-      let show = pt.visible;
-      if (inspectMode) {
-        show =
-          show &&
-          pt.x > 36 &&
-          pt.x < window.innerWidth - 52 &&
-          pt.y > 68 &&
-          pt.y < window.innerHeight - 40 &&
-          !overlapsRect(pt.x, pt.y, inspectTopRect, 12, 12) &&
-          !overlapsRect(pt.x, pt.y, inspectCardRect, 20, 14) &&
-          !overlapsRect(pt.x, pt.y, inspectBottomRightRect, 20, 14);
-      } else if (heroVisible && heroRect) {
-        show =
-          show &&
-          pt.x > heroRect.left + 28 &&
-          pt.x < heroRect.right - 34 &&
-          pt.y > Math.max(76, heroRect.top + 48) &&
-          pt.y < heroRect.bottom - 52 &&
-          !overlapsRect(pt.x, pt.y, heroTopRect, 10, 10) &&
-          !overlapsRect(pt.x, pt.y, heroBottomRect, 10, 10) &&
-          !overlapsRect(pt.x, pt.y, subcardRect, 24, 16);
-      } else {
-        show = false;
+      const pinW = pin.offsetWidth || 68;
+      const pinH = pin.offsetHeight || 26;
+      const hw = pinW * 0.5;
+      const hh = pinH * 0.5;
+
+      const safeLeft = containerLeft + 8 + hw;
+      const safeRight = containerRight - 8 - hw;
+      const safeTop = (inspectMode && inspectTopRect ? inspectTopRect.bottom + 8 : containerTop + 8) + hh;
+      const safeBottom = containerBottom - 8 - hh;
+
+      const inFrame =
+        pt.visible &&
+        (inspectMode || heroVisible) &&
+        safeRight >= safeLeft &&
+        safeBottom >= safeTop &&
+        pt.x >= containerLeft - 26 &&
+        pt.x <= containerRight + 26 &&
+        pt.y >= containerTop - 22 &&
+        pt.y <= containerBottom + 22;
+
+      const blockedBySubcard =
+        Boolean(
+          subcardRect &&
+            pt.x >= subcardRect.left - hw - 4 &&
+            pt.x <= subcardRect.right + hw + 4 &&
+            pt.y >= subcardRect.top - hh - 4 &&
+            pt.y <= subcardRect.bottom + hh + 4,
+        );
+
+      if (!inFrame || blockedBySubcard) {
+        hiddenPins.push(pin);
+        return;
       }
 
-      if (!show) {
-        pin.style.visibility = 'hidden';
-        pin.style.opacity = '0';
-        pin.style.pointerEvents = 'none';
-        pin.tabIndex = -1;
-        pin.setAttribute('aria-hidden', 'true');
-        pin.style.transform = 'translate3d(-999px, -999px, 0)';
-      } else {
-        pin.style.visibility = 'visible';
-        pin.style.opacity = '1';
-        pin.style.pointerEvents = 'auto';
-        pin.tabIndex = 0;
-        pin.setAttribute('aria-hidden', 'false');
-        const rx = Math.round(pt.x);
-        const ry = Math.round(pt.y);
-        const nextTransform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -50%)`;
-        if (pin.style.transform !== nextTransform) {
-          pin.style.transform = nextTransform;
-        }
-        pin.classList.toggle('active', pt.id === activePinId);
-        pin.classList.toggle('hovered', pt.id === hoveredSubsystem);
-      }
+      const x = Math.max(safeLeft, Math.min(safeRight, pt.x));
+      const y = Math.max(safeTop, Math.min(safeBottom, pt.y));
+      placed.push({ id: pt.id, pin, x, y, hw, hh, idx, safeLeft, safeRight, safeTop, safeBottom });
     });
+
+    const obstacles = inspectMode ? inspectObstacles : heroObstacles;
+    const minGapX = 8;
+    const minGapY = 8;
+
+    const pushFromObstacles = (p: PlacedPin) => {
+      for (const obs of obstacles) {
+        const hitX = p.x + p.hw + 4 > obs.left && p.x - p.hw - 4 < obs.right;
+        const hitY = p.y + p.hh + 4 > obs.top && p.y - p.hh - 4 < obs.bottom;
+        if (hitX && hitY) {
+          const obsMidY = (obs.top + obs.bottom) * 0.5;
+          if (obsMidY < containerMidY) {
+            p.y = Math.max(p.y, obs.bottom + p.hh + 6);
+          } else {
+            p.y = Math.min(p.y, obs.top - p.hh - 6);
+          }
+          p.y = Math.max(p.safeTop, Math.min(p.safeBottom, p.y));
+        }
+      }
+    };
+
+    for (let iter = 0; iter < 16; iter += 1) {
+      for (const p of placed) pushFromObstacles(p);
+      for (let i = 0; i < placed.length; i += 1) {
+        for (let j = i + 1; j < placed.length; j += 1) {
+          const a = placed[i]!;
+          const b = placed[j]!;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const overlapX = a.hw + b.hw + minGapX - Math.abs(dx);
+          const overlapY = a.hh + b.hh + minGapY - Math.abs(dy);
+          if (overlapX > 0 && overlapY > 0) {
+            if (overlapY <= overlapX * 0.72 || Math.abs(dy) >= Math.abs(dx) * 0.32) {
+              const dir = Math.abs(dy) < 0.5 ? (a.idx < b.idx ? 1 : -1) : Math.sign(dy);
+              const shift = overlapY * 0.54;
+              const prevAy = a.y;
+              const prevBy = b.y;
+              a.y = Math.max(a.safeTop, Math.min(a.safeBottom, a.y - dir * shift));
+              b.y = Math.max(a.safeTop, Math.min(a.safeBottom, b.y + dir * shift));
+              const moved = Math.abs(a.y - prevAy) + Math.abs(b.y - prevBy);
+              if (moved < overlapY * 0.85) {
+                const rem = overlapY - moved;
+                if (Math.abs(a.y - prevAy) < shift * 0.5) {
+                  b.y = Math.max(a.safeTop, Math.min(a.safeBottom, b.y + dir * rem));
+                } else {
+                  a.y = Math.max(a.safeTop, Math.min(a.safeBottom, a.y - dir * rem));
+                }
+              }
+            } else {
+              const dir = Math.abs(dx) < 0.5 ? (a.idx < b.idx ? 1 : -1) : Math.sign(dx);
+              const shift = overlapX * 0.54;
+              a.x = Math.max(a.safeLeft, Math.min(a.safeRight, a.x - dir * shift));
+              b.x = Math.max(b.safeLeft, Math.min(a.safeRight, b.x + dir * shift));
+            }
+          }
+        }
+      }
+    }
+    for (const p of placed) pushFromObstacles(p);
+    // Final micro-separation pass so obstacle clamping cannot re-introduce a pin touch
+    for (let i = 0; i < placed.length; i += 1) {
+      for (let j = i + 1; j < placed.length; j += 1) {
+        const a = placed[i]!;
+        const b = placed[j]!;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const overlapX = a.hw + b.hw + 6 - Math.abs(dx);
+        const overlapY = a.hh + b.hh + 6 - Math.abs(dy);
+        if (overlapX > 0 && overlapY > 0) {
+          const dir = Math.abs(dy) < 0.5 ? (a.idx < b.idx ? 1 : -1) : Math.sign(dy);
+          const half = overlapY * 0.55;
+          a.y = Math.max(a.safeTop, Math.min(a.safeBottom, a.y - dir * half));
+          b.y = Math.max(a.safeTop, Math.min(a.safeBottom, b.y + dir * half));
+        }
+      }
+    }
+
+    for (const pin of hiddenPins) {
+      hidePin(pin);
+    }
+
+    for (const p of placed) {
+      const stillBlocked = obstacles.some(
+        (obs) =>
+          p.x + p.hw - 2 > obs.left &&
+          p.x - p.hw + 2 < obs.right &&
+          p.y + p.hh - 2 > obs.top &&
+          p.y - p.hh + 2 < obs.bottom,
+      );
+      if (stillBlocked) {
+        hidePin(p.pin);
+        continue;
+      }
+      p.pin.style.visibility = 'visible';
+      p.pin.style.opacity = '1';
+      p.pin.style.pointerEvents = 'auto';
+      p.pin.tabIndex = 0;
+      p.pin.setAttribute('aria-hidden', 'false');
+      const rx = Math.round(p.x);
+      const ry = Math.round(p.y);
+      const nextTransform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -50%)`;
+      if (p.pin.style.transform !== nextTransform) {
+        p.pin.style.transform = nextTransform;
+      }
+      p.pin.classList.toggle('active', p.id === activePinId);
+      p.pin.classList.toggle('hovered', p.id === hoveredSubsystem);
+    }
   };
 
   // =========================================================
@@ -774,6 +914,13 @@ function buildApp(): void {
         },
       });
       world.attachStageElement(heroStage);
+      world.attachHudElements({
+        stageTop: document.getElementById('stage-top-bar'),
+        stageBottom: document.getElementById('stage-bottom-hud'),
+        inspectTop: document.querySelector<HTMLElement>('.inspect-topbar'),
+        inspectBottom: document.querySelector<HTMLElement>('.inspect-bottom'),
+        inspectRight: document.getElementById('inspect-bottom-right'),
+      });
     } catch {
       worldHost.className = 'world-fallback';
       setWebglControlsEnabled(false);

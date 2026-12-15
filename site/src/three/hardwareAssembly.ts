@@ -534,8 +534,8 @@ export function buildHardwareRig(): HardwareRig {
     gpu: makeAnchor(siliconLayer, 0.68, 0.22, -0.44),
     nvme: makeAnchor(pcbLayer, 0.96, 0.18, 0.68),
     thermals: makeAnchor(coolingLayer, -0.18, 0.44, -0.98),
-    network: makeAnchor(pcbLayer, -0.9, 0.22, 0.24),
-    shield: makeAnchor(shieldLayer, 1.38, 0.95, -0.92),
+    network: makeAnchor(pcbLayer, -1.06, 0.16, -0.72),
+    shield: makeAnchor(shieldLayer, 1.12, 0.84, -0.82),
   };
 
   return {

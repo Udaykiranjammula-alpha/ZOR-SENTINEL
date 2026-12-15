@@ -74,6 +74,10 @@ jobs:
         working-directory: site
         run: npm run typecheck
 
+      - name: Lint
+        working-directory: site
+        run: npm run lint
+
       - name: Build Three.js site
         working-directory: site
         run: npm run build

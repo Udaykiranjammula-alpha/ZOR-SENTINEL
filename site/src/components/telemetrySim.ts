@@ -186,9 +186,18 @@ export function mountTelemetrySimulator(
 
     coreFills.forEach((fill, idx) => {
       const val = liveSpread[idx] ?? 5;
-      fill.style.height = `${val}%`;
+      const visualPct = Math.max(12, Math.min(100, Math.round(8 + val * 0.92)));
+      fill.style.height = `${visualPct}%`;
+      fill.dataset.load = String(val);
+      fill.setAttribute('title', `Thread ${idx}: ${val}%`);
       fill.style.background =
-        val > 80 ? 'var(--warn)' : preset.id === 'compute' ? '#38bdf8' : preset.id === 'battery' ? '#a78bfa' : 'var(--accent)';
+        val > 80
+          ? 'linear-gradient(180deg, #fbbf24 0%, #d97706 100%)'
+          : preset.id === 'compute'
+            ? 'linear-gradient(180deg, #7dd3fc 0%, #0284c7 100%)'
+            : preset.id === 'battery'
+              ? 'linear-gradient(180deg, #c4b5fd 0%, #7c3aed 100%)'
+              : 'linear-gradient(180deg, #5ec8ff 0%, #0a84ff 100%)';
     });
 
     onDriveChange(

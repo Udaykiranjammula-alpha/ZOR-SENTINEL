@@ -41,6 +41,10 @@ jobs:
         working-directory: site
         run: npm run typecheck
 
+      - name: Lint
+        working-directory: site
+        run: npm run lint
+
       - name: Build production bundle
         working-directory: site
         run: npm run build
