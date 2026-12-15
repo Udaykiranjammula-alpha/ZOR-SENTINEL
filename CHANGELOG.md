@@ -2,6 +2,18 @@
 
 All notable changes to **ZOR Sentinel** are documented in this file.
 
+## [1.1.0] - 2026-12-15
+
+### Changed
+- **ECharts Visualizations & Battery Area Chart:** Upgraded `Battery` `Charge over time` (`BatteryPage.tsx`) from a minimal chart to a full ECharts area chart (`0%–100%` scale, vertical gradient fill, `HH:mm:ss` timestamps). Enhanced `EChart.tsx` and `Sparkline.tsx` with `areaGradient` fills, smooth curve defaults (`smooth: 0.18`), fallback-aware CSS variable token resolution (`var(--x, fallback)`), structured tabular-numeral tooltips with per-chart `tooltipFormatter` callbacks (`confine: true`), and loading/empty overlay states (`loading`, `empty`, `ariaLabel`).
+- **Command Palette & Navigation Accessibility:** Expanded `Ctrl+K` / `⌘K` `CommandPalette.tsx` to search across **Pages**, **Live Metrics** (CPU load, memory usage, GPU load, temperatures), and **Quick Actions** (appearance mode, sidebar collapse) with full ARIA combobox/listbox semantics and keyboard navigation. Refined `Toolbar.tsx`, `Sidebar.tsx`, and `MobileNav.tsx` with platform-aware shortcut hints, explicit `aria-modal` drawer focus handling, and zero horizontal overflow at `390px`.
+- **UI Primitives & Bundle Size Optimization:** Replaced dynamic icon lookup in `Sidebar.tsx` with explicit named `lucide-react` imports (`PAGE_ICONS`), enabling tree-shaking that reduced the main Vite app JS chunk from `1,246.23 kB` to `500.04 kB` (`142.01 kB` gzip). Added `AppErrorBoundary` + `Suspense` shell fallback (`App.tsx`), viewport-clamped `Tooltip.tsx`, `Tab` focus trapping in `Dialog.tsx`, `MetricTile.tsx` skeleton loaders, `EmptyState.tsx` error/retry states, and unified `.page-shell`, `.inset-well`, `.field-input`, `.sticky-th`, and `.tabular-bar` styles in `styles.css`.
+- **README Showcase Assets & 15-Screen Visual QA:** Refreshed `docs/assets/` (`overview.png`, `graphics.png`, `thermals.png`, `settings-dark.png`) and completed visual inspection across all 15 desktop (`1280x800`, Light & Dark themes), mobile (`390px`), and operational states (`Docs Assets Sign-Off: Approved`; `Full 15-Screen UI QA Sign-Off: Conditional Pass` noting 1 non-blocking live-update X-axis tick overlap on `Processor` `Utilization over time`).
+
+### Verified & Packaged
+- **Post-Final-Edit Test & Build Gates:** Backend live suite `22 passed` (`scripts/test.ps1 -LiveHardware`), backend offline suite `21 passed` (`pytest --ignore=tests/test_hardware_live.py`, `ZOR_DISABLE_POWER_EXECUTION=1`), frontend `typecheck` (`0` errors), `eslint --max-warnings 0` (`0` warnings), Vitest (`25 passed` across `4` test files), and Vite production build (`2274` modules transformed in `5.85s`).
+- **Portable Distribution Sync:** Synced updated `frontend/dist`, `docs/`, `CHANGELOG.md`, and `FINAL-REPORT.md` into `dist/ZOR-Sentinel-Portable/` and regenerated `dist/ZOR-Sentinel-Portable-win64.zip`.
+
 ## [1.0.0] - 2026-12-14
 
 ### Added

@@ -1,14 +1,26 @@
 import { useMemo } from 'react';
-import { useTelemetry } from '../../lib/store/telemetry';
+import { Info } from 'lucide-react';
+import { useTelemetry, type HistorySample } from '../../lib/store/telemetry';
 import { usePreferences, RANGES } from '../../lib/store/preferences';
+import type { PowerVoltageSensor } from '../../lib/api/types';
 import { Sparkline } from '../charts/Sparkline';
 import { EChart } from '../charts/EChart';
 import { Panel } from '../ui/Panel';
 import { EmptyState } from '../ui/EmptyState';
 import { SegmentedControl } from '../ui/SegmentedControl';
 import { MetricTile } from '../ui/MetricTile';
-import { percent, celsius, number, clockTime } from '../../lib/format';
+import { percent, celsius, number, clockTime, formatChartCelsius } from '../../lib/format';
 import { useNow } from '../../lib/hooks/useEnvironment';
+
+type ThermalTone = 'ok' | 'warn' | 'bad';
+
+const BAR_TONE_CLASS: Record<ThermalTone, string> = {
+  ok: 'bg-ok',
+  warn: 'bg-warn',
+  bad: 'bg-bad',
+};
+
+const formatCelsiusTooltip = (value: number | null) => formatChartCelsius(value, 1);
 
 export function ThermalsPage() {
   const snapshot = useTelemetry((state) => state.snapshot);
@@ -17,14 +29,21 @@ export function ThermalsPage() {
   const setRange = usePreferences((state) => state.setRange);
   const now = useNow(1000);
   const rangeSpec = RANGES.find((r) => r.key === range)!;
-  const windowSamples = useMemo(() => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000), [samples, rangeSpec.seconds, now]);
+  const windowSamples = useMemo(
+    () => samples.filter((s) => s.t >= now - rangeSpec.seconds * 1000),
+    [samples, rangeSpec.seconds, now],
+  );
 
   const sensors = useMemo(() => snapshot?.thermal.sensors ?? [], [snapshot]);
   const auxSensors = useMemo(() => snapshot?.thermal.auxSensors ?? [], [snapshot]);
   const fans = snapshot?.thermal.fans ?? [];
   const lhmError = snapshot?.thermal.lhmError ?? null;
-  const activeTemps = sensors.map((s) => s.temperatureC).filter((t): t is number => t !== null);
-  const hottestTemp = activeTemps.length > 0 ? Math.max(...activeTemps) : null;
+  const lhmNotice =
+    lhmError ??
+    (snapshot?.thermal.lhmElevated === false
+      ? 'Elevated administrator privileges are required for Ring0 CPU, fan, power, and voltage sensors; ACPI thermal readings remain available.'
+      : null);
+
   const activeSensors = useMemo(
     () =>
       sensors
@@ -34,57 +53,109 @@ export function ThermalsPage() {
   );
   const unavailableCount = sensors.length - activeSensors.length;
 
-  const tempOption = useMemo(() => {
-    const cpuSeries = windowSamples.map((s) => s.cpuTemp);
-    const gpuSeries = windowSamples.map((s) => s.gpuTemp);
-    const hasCpuData = cpuSeries.some((v) => v !== null);
-    const series = [
-      ...(hasCpuData
-        ? [{ name: 'CPU', type: 'line', data: cpuSeries, showSymbol: false, lineStyle: { width: 1.5, color: 'var(--series-1)' }, connectNulls: false }]
-        : []),
-      { name: 'GPU', type: 'line', data: gpuSeries, showSymbol: false, lineStyle: { width: 1.5, color: 'var(--series-2)' }, connectNulls: false },
-    ];
-    return {
-      grid: { left: 36, right: 12, top: 26, bottom: 24 },
-      xAxis: { type: 'category', data: windowSamples.map((s) => clockTime(s.t)), axisLabel: { color: 'var(--ink-faint)', fontSize: 10 }, axisLine: { lineStyle: { color: 'var(--line)' } }, axisTick: { show: false } },
-      yAxis: { type: 'value', splitLine: { lineStyle: { color: 'var(--line)', type: 'dashed' } }, axisLabel: { color: 'var(--ink-faint)', fontSize: 10, formatter: '{value}°' } },
-      tooltip: { trigger: 'axis', backgroundColor: 'var(--surface)', borderColor: 'var(--line)', textStyle: { color: 'var(--ink)', fontSize: 11 } },
-      legend: { data: series.map((s) => s.name), textStyle: { color: 'var(--ink-muted)', fontSize: 10 }, top: 0, right: 0 },
-      series,
-    };
-  }, [windowSamples]);
+  const cpuSensor =
+    sensors.find((s) => s.kind === 'cpu' && s.temperatureC !== null) ??
+    sensors.find((s) => s.kind === 'cpu') ??
+    null;
+  const gpuSensor =
+    sensors.find((s) => s.kind === 'gpu' && s.temperatureC !== null) ??
+    sensors.find((s) => s.kind === 'gpu') ??
+    null;
+  const hottestSensor = activeSensors[0] ?? null;
+
+  const cpuTemp = cpuSensor?.temperatureC ?? null;
+  const gpuTemp = gpuSensor?.temperatureC ?? null;
+  const hottestTemp = hottestSensor?.temperatureC ?? null;
+
+  const cpuHistory = useMemo(() => windowSamples.map((s) => s.cpuTemp), [windowSamples]);
+  const gpuHistory = useMemo(() => windowSamples.map((s) => s.gpuTemp), [windowSamples]);
+  const hasChartData = useMemo(
+    () => cpuHistory.some((v) => v !== null) || gpuHistory.some((v) => v !== null),
+    [cpuHistory, gpuHistory],
+  );
+  const tempOption = useMemo(() => buildThermalOption(windowSamples), [windowSamples]);
+
+  const primaryFan = fans[0] ?? null;
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-4 p-6">
+    <div className="page-shell">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-ink">Thermals</h2>
           <p className="text-xs text-ink-muted">
-            {snapshot?.thermal.throttling === true ? 'Thermal throttling active' : snapshot?.thermal.throttling === false ? 'No throttling' : 'Throttling status unavailable'}
+            {snapshot?.thermal.throttling === true
+              ? 'Thermal throttling active'
+              : snapshot?.thermal.throttling === false
+                ? 'No throttling'
+                : 'Throttling status unavailable'}
           </p>
         </div>
-        <SegmentedControl value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+        <SegmentedControl
+          value={range}
+          onChange={setRange}
+          ariaLabel="Time range"
+          options={RANGES.map((r) => ({ value: r.key, label: r.label }))}
+        />
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <MetricTile label="CPU package" value={celsius(sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)} hint={sensors.find((s) => s.kind === 'cpu')?.temperatureC == null ? 'sensor unavailable' : undefined} spark={<Sparkline data={windowSamples.map((s) => s.cpuTemp)} color="var(--series-1)" height={24} fill />} accent={thermalTone(sensors.find((s) => s.kind === 'cpu')?.temperatureC ?? null)} />
-        <MetricTile label="GPU" value={celsius(sensors.find((s) => s.kind === 'gpu')?.temperatureC ?? null)} spark={<Sparkline data={windowSamples.map((s) => s.gpuTemp)} color="var(--series-2)" height={24} fill />} accent={thermalTone(sensors.find((s) => s.kind === 'gpu')?.temperatureC ?? null)} />
-        <MetricTile label="Hottest sensor" value={celsius(hottestTemp)} />
-        <MetricTile label="Fan speed" value={fans.length ? `${number(fans[0]!.rpm)} RPM` : '—'} hint={fans.length ? `${percent(fans[0]!.percent, 0)} of max` : 'no fans reported'} />
+        <MetricTile
+          label="CPU package"
+          value={celsius(cpuTemp)}
+          hint={cpuTemp === null ? 'sensor unavailable' : undefined}
+          spark={<Sparkline data={cpuHistory} color="var(--series-1)" height={24} fill />}
+          accent={thermalTone(cpuTemp, cpuSensor?.criticalC)}
+        />
+        <MetricTile
+          label="GPU"
+          value={celsius(gpuTemp)}
+          hint={gpuTemp === null ? 'sensor unavailable' : undefined}
+          spark={<Sparkline data={gpuHistory} color="var(--series-2)" height={24} fill />}
+          accent={thermalTone(gpuTemp, gpuSensor?.criticalC)}
+        />
+        <MetricTile
+          label="Hottest sensor"
+          value={celsius(hottestTemp)}
+          hint={hottestSensor?.label}
+          accent={thermalTone(hottestTemp, hottestSensor?.criticalC)}
+        />
+        <MetricTile
+          label="Fan speed"
+          value={primaryFan?.rpm != null ? `${number(primaryFan.rpm)} RPM` : '—'}
+          hint={
+            primaryFan
+              ? primaryFan.percent != null
+                ? `${percent(primaryFan.percent, 0)} of max`
+                : primaryFan.label
+              : 'no fans reported'
+          }
+        />
       </div>
 
-      {lhmError && (
-        <div className="rounded-control border border-line bg-surface px-3 py-2 text-[11px] text-ink-muted">
-          {lhmError}
+      {lhmNotice && (
+        <div
+          role="status"
+          className="surface-card flex items-start gap-2.5 px-3.5 py-2.5 text-xs text-ink-muted"
+        >
+          <Info size={14} className="mt-0.5 shrink-0 text-ink-faint" aria-hidden="true" />
+          <span>{lhmNotice}</span>
         </div>
       )}
 
       <Panel title="Temperature over time" subtitle="Degrees Celsius">
-        {windowSamples.length < 2 ? (
-          <EmptyState title="Collecting data" detail="At least two samples are needed." />
-        ) : (
-          <EChart option={tempOption} height={240} />
-        )}
+        <EChart
+          option={tempOption}
+          height={240}
+          empty={windowSamples.length < 2 || !hasChartData}
+          emptyTitle={windowSamples.length < 2 ? 'Collecting data' : 'No temperature history'}
+          emptyDetail={
+            windowSamples.length < 2
+              ? 'At least two samples are needed to draw the chart.'
+              : 'CPU and GPU temperature sensors did not report readings in this window.'
+          }
+          ariaLabel="Temperature over time"
+          tooltipFormatter={formatCelsiusTooltip}
+        />
       </Panel>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -96,42 +167,83 @@ export function ThermalsPage() {
             <EmptyState title="No active sensors" detail="No readable temperature sensors reported." />
           ) : (
             <div className="space-y-1.5">
-              {activeSensors.map((sensor) => (
-                <div key={sensor.id} className="flex items-center justify-between gap-3 rounded-control border border-line bg-inset px-3 py-2">
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-medium text-ink">{sensor.label}</p>
-                    <p className="text-[10px] text-ink-muted">{sensor.kind}</p>
+              {activeSensors.map((sensor) => {
+                const temp = sensor.temperatureC;
+                const tone = thermalTone(temp, sensor.criticalC);
+                const ceiling = sensor.criticalC !== null && sensor.criticalC > 0 ? sensor.criticalC : 100;
+                const gaugePct = temp !== null ? Math.min(100, Math.max(0, (temp / ceiling) * 100)) : null;
+
+                return (
+                  <div key={sensor.id} className="inset-well px-3 py-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-medium text-ink">{sensor.label}</p>
+                        <p className="text-[10px] text-ink-muted">{sensor.kind}</p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className={`tnum text-sm font-semibold ${thermalColor(tone)}`}>{celsius(temp)}</p>
+                        {sensor.criticalC !== null && (
+                          <p className="text-[10px] text-ink-faint tnum">
+                            limit {sensor.criticalC.toFixed(0)}°C
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    {gaugePct !== null && (
+                      <div
+                        className="mt-1.5 h-1 overflow-hidden rounded-full bg-canvas"
+                        title={`${temp!.toFixed(1)}°C / ${ceiling.toFixed(0)}°C`}
+                      >
+                        <div
+                          className={`tabular-bar h-full rounded-full ${tone ? BAR_TONE_CLASS[tone] : 'bg-series-1'}`}
+                          style={{ width: `${gaugePct}%` }}
+                        />
+                      </div>
+                    )}
                   </div>
-                  <div className="text-right">
-                    <p className={`tnum text-sm font-semibold ${thermalColor(sensor.temperatureC)}`}>{celsius(sensor.temperatureC)}</p>
-                    <p className="text-[10px] text-ink-faint tnum">{sensor.criticalC !== null ? `limit ${sensor.criticalC.toFixed(0)}°C` : ''}</p>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </Panel>
 
         {fans.length > 0 ? (
           <Panel title="Fans" subtitle={`${fans.length} reported`}>
-            <div className="space-y-2.5">
-              {fans.map((fan) => (
-                <div key={fan.id}>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-ink">{fan.label}</span>
-                    <span className="text-xs tnum text-ink-muted">{number(fan.rpm)} RPM</span>
+            <div className="space-y-2">
+              {fans.map((fan) => {
+                const fanPct =
+                  fan.percent !== null
+                    ? Math.min(100, Math.max(0, fan.percent))
+                    : fan.rpm !== null && fan.maxRpm !== null && fan.maxRpm > 0
+                      ? Math.min(100, Math.max(0, (fan.rpm / fan.maxRpm) * 100))
+                      : 0;
+                return (
+                  <div key={fan.id} className="inset-well px-3 py-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-medium text-ink">{fan.label}</span>
+                      <span className="shrink-0 text-xs tnum text-ink-muted">
+                        {fan.rpm !== null ? `${number(fan.rpm)} RPM` : '—'}
+                        {fan.percent !== null ? ` · ${percent(fan.percent, 0)}` : ''}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-canvas">
+                      <div
+                        className="tabular-bar h-full rounded-full bg-series-1"
+                        style={{ width: `${fanPct}%` }}
+                      />
+                    </div>
                   </div>
-                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-inset">
-                    <div className="h-full rounded-full bg-series-1" style={{ width: `${fan.percent ?? (fan.maxRpm ? ((fan.rpm ?? 0) / (fan.maxRpm ?? 1)) * 100 : 0)}%` }} />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </Panel>
         ) : (
           <Panel title="Power & voltage sensors" subtitle={`${auxSensors.length} active reading(s)`}>
             {auxSensors.length === 0 ? (
-              <EmptyState title="No fans or aux sensors" detail="The hardware controller does not expose fan RPM, power, or voltage telemetry without admin." />
+              <EmptyState
+                title="No fans or aux sensors"
+                detail="The hardware controller does not expose fan RPM, power, or voltage telemetry without admin."
+              />
             ) : (
               <AuxSensorGrid auxSensors={auxSensors} columnsClass="grid-cols-1" />
             )}
@@ -148,23 +260,84 @@ export function ThermalsPage() {
   );
 }
 
+function buildThermalOption(samples: HistorySample[]) {
+  const cpuSeries = samples.map((s) => s.cpuTemp);
+  const gpuSeries = samples.map((s) => s.gpuTemp);
+  const hasCpuData = cpuSeries.some((v) => v !== null);
+  const hasGpuData = gpuSeries.some((v) => v !== null);
+  const series = [
+    ...(hasCpuData
+      ? [
+          {
+            name: 'CPU',
+            type: 'line',
+            data: cpuSeries,
+            showSymbol: false,
+            lineStyle: { width: 1.5, color: 'var(--series-1)' },
+            connectNulls: false,
+          },
+        ]
+      : []),
+    ...(hasGpuData
+      ? [
+          {
+            name: 'GPU',
+            type: 'line',
+            data: gpuSeries,
+            showSymbol: false,
+            lineStyle: { width: 1.5, color: 'var(--series-2)' },
+            connectNulls: false,
+          },
+        ]
+      : []),
+  ];
+
+  return {
+    grid: { left: 8, right: 12, top: 26, bottom: 20 },
+    xAxis: {
+      type: 'category',
+      data: samples.map((s) => clockTime(s.t)),
+      axisLabel: { color: 'var(--ink-faint)', fontSize: 10 },
+      axisLine: { lineStyle: { color: 'var(--line)' } },
+      axisTick: { show: false },
+    },
+    yAxis: {
+      type: 'value',
+      splitLine: { lineStyle: { color: 'var(--line)', type: 'dashed' } },
+      axisLabel: { color: 'var(--ink-faint)', fontSize: 10, formatter: '{value}°' },
+    },
+    tooltip: { trigger: 'axis' },
+    legend: {
+      data: series.map((s) => s.name),
+      textStyle: { color: 'var(--ink-muted)', fontSize: 10 },
+      top: 0,
+      right: 0,
+    },
+    series,
+  };
+}
+
 function AuxSensorGrid({
   auxSensors,
   columnsClass,
 }: {
-  auxSensors: NonNullable<NonNullable<ReturnType<typeof useTelemetry.getState>['snapshot']>['thermal']['auxSensors']>;
+  auxSensors: PowerVoltageSensor[];
   columnsClass: string;
 }) {
   return (
     <div className={`grid gap-1.5 ${columnsClass}`}>
       {auxSensors.map((s) => (
-        <div key={s.id} className="flex items-center justify-between gap-3 rounded-control border border-line bg-inset px-3 py-2">
+        <div key={s.id} className="inset-well flex items-center justify-between gap-3 px-3 py-2">
           <div className="min-w-0">
             <p className="truncate text-xs font-medium text-ink">{s.label}</p>
             <p className="truncate text-[10px] text-ink-muted">{s.hardware ?? s.category}</p>
           </div>
           <span className="shrink-0 tnum text-sm font-semibold text-ink">
-            {s.category === 'voltage' ? `${s.value.toFixed(3)} ${s.unit}` : `${s.value.toFixed(1)} ${s.unit}`}
+            {Number.isFinite(s.value)
+              ? s.category === 'voltage'
+                ? `${s.value.toFixed(3)} ${s.unit}`
+                : `${s.value.toFixed(1)} ${s.unit}`
+              : '—'}
           </span>
         </div>
       ))}
@@ -172,16 +345,19 @@ function AuxSensorGrid({
   );
 }
 
-function thermalTone(value: number | null): 'ok' | 'warn' | 'bad' | null {
-  if (value === null) return null;
-  if (value >= 90) return 'bad';
-  if (value >= 75) return 'warn';
+function thermalTone(value: number | null, criticalC?: number | null): ThermalTone | null {
+  if (value === null || !Number.isFinite(value)) return null;
+  const hasLimit = criticalC !== null && criticalC !== undefined && Number.isFinite(criticalC) && criticalC > 0;
+  const badAt = hasLimit ? Math.min(90, criticalC * 0.92) : 90;
+  const warnAt = hasLimit ? Math.min(75, criticalC * 0.8) : 75;
+  if (value >= badAt) return 'bad';
+  if (value >= warnAt) return 'warn';
   return 'ok';
 }
 
-function thermalColor(value: number | null): string {
-  if (value === null) return 'text-ink-faint';
-  if (value >= 90) return 'text-bad';
-  if (value >= 75) return 'text-warn';
-  return 'text-ink';
+function thermalColor(tone: ThermalTone | null): string {
+  if (tone === 'bad') return 'text-bad';
+  if (tone === 'warn') return 'text-warn';
+  if (tone === 'ok') return 'text-ink';
+  return 'text-ink-faint';
 }

@@ -15,7 +15,7 @@
   - [SETUP-ZOR.ps1](SETUP-ZOR.ps1) checks prerequisites, installs backend/frontend dependencies in the workspace, compiles `ZorSensorBridge.exe` and native tray companion `ZorTray.exe` ([ZorTray.cs](scripts/tray/ZorTray.cs)), initializes SQLite WAL, probes hardware, and builds `frontend/dist`.
   - [START-ZOR.ps1](START-ZOR.ps1) prevents duplicate backend/Vite/tray instances, waits for `/api/v1/health` `collectors_ready: true` and SPA `200 OK`, logs to `data/logs/`, and supports browser (`ZOR-Sentinel.cmd`), frameless desktop + tray (`-App` / [ZOR-Sentinel-Desktop.cmd](ZOR-Sentinel-Desktop.cmd)), or `-Dev` mode.
   - [STOP-ZOR.ps1](STOP-ZOR.ps1) gracefully terminates only ZOR Sentinel-owned backend (`app.main:app`), `ZorSensorBridge.exe`, `ZorTray.exe`, and tracked dev Vite processes (`0` orphaned processes verified).
-- **Standalone Cross-Laptop Portable Packager ([scripts/build_portable.ps1](scripts/build_portable.ps1)):** Downloads official Windows embeddable Python `3.12.5`, installs pinned wheels + `pywin32` DLLs into `runtime\python`, bundles compiled `frontend/dist`, `ZorSensorBridge.exe`, and portable auto-root-detecting `ZorTray.exe`, and outputs `dist\ZOR-Sentinel-Portable\` + `dist\ZOR-Sentinel-Portable-win64.zip` (`37.2 MB`) for copying to any Windows 10/11 x64 laptop without pre-installed Python or Node.js.
+- **Standalone Cross-Laptop Portable Packager ([scripts/build_portable.ps1](scripts/build_portable.ps1)):** Downloads official Windows embeddable Python `3.12.5`, installs pinned wheels + `pywin32` DLLs into `runtime\python`, bundles compiled `frontend/dist`, `ZorSensorBridge.exe`, and portable auto-root-detecting `ZorTray.exe`, and outputs `dist\ZOR-Sentinel-Portable\` + `dist\ZOR-Sentinel-Portable-win64.zip` for copying to any Windows 10/11 x64 laptop without pre-installed Python or Node.js.
 - **Tauri v2 Packaging Skeleton (`src-tauri/`):** Added [Cargo.toml](src-tauri/Cargo.toml), [tauri.conf.json](src-tauri/tauri.conf.json), [main.rs](src-tauri/src/main.rs) (system tray, minimize-to-tray, backend child lifecycle), and multi-resolution `.ico`/PNG shield icons ([src-tauri/icons](src-tauri/icons/)).
 
 ---
@@ -38,6 +38,12 @@
   - Non-admin Ring0 explanation notice, active temperature filtering (`Temperature sensors` active list + unavailable count), non-admin NVMe thermal sensor, omitted all-null CPU chart series, and adaptive `Power & voltage sensors` panel on [ThermalsPage.tsx](frontend/src/components/pages/ThermalsPage.tsx)
   - Audit log table (`GET /api/v1/audit`) on [RemotePage.tsx](frontend/src/components/pages/RemotePage.tsx)
   - Honest offline health text (`Agent offline · waiting to reconnect…`), host retention/polling configuration (`GET`/`PATCH /api/v1/settings`), and `>=10`-char setup password hint on [SettingsPage.tsx](frontend/src/components/pages/SettingsPage.tsx)
+
+### UI Perfection & Multi-Screen Polish (`v1.1.0`)
+- **ECharts Visualizations & Battery Area Chart:** Upgraded `Charge over time` in [BatteryPage.tsx](frontend/src/components/pages/BatteryPage.tsx) to an ECharts area chart (`0%–100%`, vertical gradient fill, `HH:mm:ss` X-axis); standardized [EChart.tsx](frontend/src/components/charts/EChart.tsx) and [Sparkline.tsx](frontend/src/components/charts/Sparkline.tsx) with `areaGradient`, smooth curve defaults (`smooth: 0.18`), fallback-aware CSS variable resolution, structured tabular-numeral tooltips (`tooltipFormatter`, `confine: true`), and loading/empty overlay states.
+- **Command Palette & Navigation Accessibility:** Expanded [CommandPalette.tsx](frontend/src/components/layout/CommandPalette.tsx) (`Ctrl+K` / `⌘K`) to search pages, live telemetry metrics, and appearance/sidebar quick actions with ARIA combobox/listbox semantics and keyboard focus trapping; refined [Toolbar.tsx](frontend/src/components/layout/Toolbar.tsx), [Sidebar.tsx](frontend/src/components/layout/Sidebar.tsx), and [MobileNav.tsx](frontend/src/components/layout/MobileNav.tsx) (`390px` zero horizontal overflow).
+- **UI Primitives & Tree-Shaken Bundle Size:** Replaced dynamic icon lookup in [Sidebar.tsx](frontend/src/components/layout/Sidebar.tsx) with explicit named `lucide-react` imports (`PAGE_ICONS`), reducing the main Vite app chunk from `1,246.23 kB` to `500.04 kB` (`142.01 kB` gzip); added `AppErrorBoundary` + `Suspense` shell fallback ([App.tsx](frontend/src/App.tsx)), viewport-clamped [Tooltip.tsx](frontend/src/components/ui/Tooltip.tsx), `Tab` focus trapping ([Dialog.tsx](frontend/src/components/ui/Dialog.tsx)), skeleton loaders ([MetricTile.tsx](frontend/src/components/ui/MetricTile.tsx)), error/retry states ([EmptyState.tsx](frontend/src/components/ui/EmptyState.tsx)), and unified layout/form/table utilities in [styles.css](frontend/src/styles.css).
+- **15-Screen Visual QA & Refreshed Showcase Assets:** Inspected all 15 routes (`1280x800` Light/Dark, `390px` mobile Overview, and operational states) and refreshed `docs/assets/` (`overview.png`, `graphics.png`, `thermals.png`, `settings-dark.png`); `Docs Assets Sign-Off: Approved` and `Full 15-Screen UI QA Sign-Off: Conditional Pass` (1 non-blocking rightmost live-update X-axis tick overlap noted on `Processor` `Utilization over time`).
 
 ### Live Verification Results (15 Screens + Tray + Controls)
 - Tested `-App` native tray mode (`START-ZOR.ps1 -App -NoBrowser`): confirmed single-instance tray companion (`ZorTray.exe`, `31.32 MB` WS), duplicate start prevented spawning a second tray process (`TRAY_COUNT=1`), and `STOP-ZOR.ps1` cleanly exited tray, backend, and sensor bridge (`AFTER_STOP_TRAY_COUNT=0`).
@@ -108,11 +114,16 @@ Measured on unified production build (`START-ZOR.ps1 -NoBrowser`, isolated scrat
 
 ## 7. Automated Test Verification Summary (Post-Final-Edit)
 
-- **Backend (`scripts\test.ps1 -LiveHardware`):** `22 passed` (`6.39s`, 1 pytest deprecation warning on starlette/httpx).
-- **Frontend TypeScript (`npm run typecheck`):** `0` errors.
-- **Frontend ESLint (`npm run lint`):** `0` errors, `0` warnings (`--max-warnings 0`).
-- **Frontend Unit Tests (`npm test`):** `25 passed` across `4` test files (`904ms`).
-- **Frontend Production Build (`npm run build`):** Built cleanly in `7.68s` (`dist/index.html` `1.40 kB`, CSS `22.05 kB`, ECharts `534.75 kB`, app `1,246.23 kB`).
+### `v1.1.0` Current Verification Gates
+- **Backend Live Suite (`scripts\test.ps1 -LiveHardware`):** `22 passed` (`9.42s`, 1 pytest deprecation warning on `starlette`/`httpx`).
+- **Backend Offline Suite (`pytest --ignore=tests/test_hardware_live.py -v`, `ZOR_DISABLE_POWER_EXECUTION=1`):** `21 passed` (`4.82s`, 1 pytest deprecation warning on `starlette`/`httpx`).
+- **Frontend TypeScript (`npm run typecheck`):** `0` errors, `0` warnings.
+- **Frontend ESLint (`npm run lint`, `eslint src --max-warnings 0`):** `0` errors, `0` warnings.
+- **Frontend Unit Tests (`npm test`, Vitest `v3.2.7`):** `25 passed` across `4` test files (`655ms`: `history.test.ts` `5`, `alert.test.ts` `6`, `snapshot.test.ts` `9`, `unauthenticated.test.ts` `5`).
+- **Frontend Production Build (`npm run build`, Vite `v6.4.6`):** `2274` modules transformed cleanly in `5.85s` (`dist/index.html` `1.40 kB`, CSS `33.91 kB`, app `500.04 kB`, ECharts `534.76 kB`).
+- **15-Screen Visual QA (`v1.1.0` live capture inspection):** All 15 desktop screens (`1280x800`, Light & Dark themes), `390px` mobile Overview, and operational states inspected; 4 README showcase PNGs refreshed in `docs/assets/` (`Docs Assets Sign-Off: Approved`, `Full 15-Screen UI QA Sign-Off: Conditional Pass` with 1 non-blocking `Processor` X-axis live-tick overlap noted).
+
+### `v1.0.0` Baseline End-to-End & Packaging Checks
 - **Playwright E2E Suite (`npm run test:e2e`):** `2 passed` (`4.2s`).
 - **Standalone Portable Smoke Test (`ZOR-Sentinel-Portable` copied to space-containing path `build\ZOR Portable Test`):** Embedded `runtime\python\python.exe` booted (`200 OK` SPA, `collectors_ready: true`, clean uninitialized auth, clean `STOP-ZOR.ps1` teardown with `0` leaked processes).
 - **Live Full-Stack Verification (`START-ZOR.ps1 -App -NoBrowser` + Chromium Playwright across all 15 routes):** Native tray started (`TRAY_COUNT_STARTED=1`), zero page errors, zero console errors (`unauthConsoleErrorsCount: 0`), zero mobile overflow (`390px`), live PID termination verified, CSV export (`200 OK`), remote dry-run verified, SQLite settings persistence across backend restart, clean disconnect/reconnect recovery, and clean `STOP-ZOR.ps1` teardown.

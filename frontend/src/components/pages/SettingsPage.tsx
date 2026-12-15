@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PlugZap, RotateCcw, Save, ShieldCheck } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Info, PlugZap, RotateCcw, Save, ShieldCheck } from 'lucide-react';
 import { api, configureClient, currentConfig, errorMessage } from '../../lib/api/client';
 import type { Appearance } from '../../lib/store/preferences';
 import { defaultBaseUrl, usePreferences } from '../../lib/store/preferences';
@@ -16,6 +16,11 @@ const DEFAULTS = {
   staleAfterSeconds: 6,
   processRefreshSeconds: 5,
 };
+
+interface FeedbackNote {
+  tone: 'ok' | 'bad' | 'info';
+  text: string;
+}
 
 export function SettingsPage() {
   const appearance = usePreferences((state) => state.appearance);
@@ -41,14 +46,14 @@ export function SettingsPage() {
     staleAfterSeconds: String(staleAfterSeconds),
     processRefreshSeconds: String(processRefreshSeconds),
   });
-  const [saveNote, setSaveNote] = useState<string | null>(null);
-  const [testNote, setTestNote] = useState<string | null>(null);
+  const [saveNote, setSaveNote] = useState<FeedbackNote | null>(null);
+  const [testNote, setTestNote] = useState<FeedbackNote | null>(null);
   const [testing, setTesting] = useState(false);
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authNote, setAuthNote] = useState<string | null>(null);
+  const [authAction, setAuthAction] = useState<'signin' | 'setup' | 'signout' | null>(null);
+  const [authNote, setAuthNote] = useState<FeedbackNote | null>(null);
   const [signedInAs, setSignedInAs] = useState<string | null>(null);
 
   const [agentRetention, setAgentRetention] = useState('30');
@@ -56,7 +61,7 @@ export function SettingsPage() {
   const [agentProcMs, setAgentProcMs] = useState('3000');
   const [agentBatMs, setAgentBatMs] = useState('5000');
   const [agentSaving, setAgentSaving] = useState(false);
-  const [agentNote, setAgentNote] = useState<string | null>(null);
+  const [agentNote, setAgentNote] = useState<FeedbackNote | null>(null);
 
   const healthQuery = useQuery({
     queryKey: ['health', baseUrl, token],
@@ -99,10 +104,10 @@ export function SettingsPage() {
         processes_interval_ms: Math.min(30000, Math.max(1000, Number(agentProcMs) || 3000)),
         battery_interval_ms: Math.min(60000, Math.max(2000, Number(agentBatMs) || 5000)),
       });
-      setAgentNote('Agent retention and polling intervals updated.');
+      setAgentNote({ tone: 'ok', text: 'Agent retention and polling intervals updated.' });
       await agentSettingsQuery.refetch();
     } catch (error) {
-      setAgentNote(errorMessage(error));
+      setAgentNote({ tone: 'bad', text: errorMessage(error) });
     } finally {
       setAgentSaving(false);
     }
@@ -116,7 +121,7 @@ export function SettingsPage() {
     });
     setStaleAfterSeconds(Number(draft.staleAfterSeconds) || DEFAULTS.staleAfterSeconds);
     setProcessRefreshSeconds(Number(draft.processRefreshSeconds) || DEFAULTS.processRefreshSeconds);
-    setSaveNote('Connection settings saved. The app is reconnecting now.');
+    setSaveNote({ tone: 'ok', text: 'Connection settings saved. The app is reconnecting now.' });
     setTestNote(null);
   };
 
@@ -131,7 +136,8 @@ export function SettingsPage() {
     setConnection({ ...DEFAULTS, token: '' });
     setStaleAfterSeconds(DEFAULTS.staleAfterSeconds);
     setProcessRefreshSeconds(DEFAULTS.processRefreshSeconds);
-    setSaveNote('Connection reset to local defaults.');
+    setSaveNote({ tone: 'info', text: 'Connection reset to local defaults.' });
+    setTestNote(null);
   };
 
   const testConnection = async () => {
@@ -143,13 +149,14 @@ export function SettingsPage() {
     });
     try {
       const health = await api.health();
-      setTestNote(
-        `Agent answered: ${health.status}${health.version ? ` · v${health.version}` : ''} · collectors ${
+      setTestNote({
+        tone: 'ok',
+        text: `Agent answered: ${health.status}${health.version ? ` · v${health.version}` : ''} · collectors ${
           health.collectorsReady ? 'ready' : 'initializing'
         }${health.authInitialized ? ' · auth initialized' : ' · auth not initialized'}.`,
-      );
+      });
     } catch (error) {
-      setTestNote(errorMessage(error));
+      setTestNote({ tone: 'bad', text: errorMessage(error) });
     } finally {
       configureClient(currentConfig());
       setTesting(false);
@@ -158,7 +165,7 @@ export function SettingsPage() {
 
   const signIn = async (event: React.FormEvent) => {
     event.preventDefault();
-    setAuthBusy(true);
+    setAuthAction('signin');
     setAuthNote(null);
     try {
       const session = await api.login(username.trim(), password);
@@ -166,17 +173,17 @@ export function SettingsPage() {
       setDraft((current) => ({ ...current, token: session.accessToken }));
       setSignedInAs(session.username ?? username.trim());
       setPassword('');
-      setAuthNote('Signed in. The access token is stored in this browser.');
+      setAuthNote({ tone: 'ok', text: 'Signed in. The access token is stored in this browser.' });
       await authStatusQuery.refetch();
     } catch (error) {
-      setAuthNote(errorMessage(error));
+      setAuthNote({ tone: 'bad', text: errorMessage(error) });
     } finally {
-      setAuthBusy(false);
+      setAuthAction(null);
     }
   };
 
   const createAccount = async () => {
-    setAuthBusy(true);
+    setAuthAction('setup');
     setAuthNote(null);
     try {
       const session = await api.setup(username.trim(), password);
@@ -184,17 +191,17 @@ export function SettingsPage() {
       setDraft((current) => ({ ...current, token: session.accessToken }));
       setSignedInAs(session.username ?? username.trim());
       setPassword('');
-      setAuthNote('Administrator account created and signed in.');
+      setAuthNote({ tone: 'ok', text: 'Administrator account created and signed in.' });
       await authStatusQuery.refetch();
     } catch (error) {
-      setAuthNote(errorMessage(error));
+      setAuthNote({ tone: 'bad', text: errorMessage(error) });
     } finally {
-      setAuthBusy(false);
+      setAuthAction(null);
     }
   };
 
   const signOut = async () => {
-    setAuthBusy(true);
+    setAuthAction('signout');
     try {
       await api.logout();
     } catch {
@@ -203,15 +210,18 @@ export function SettingsPage() {
       setConnection({ token: '' });
       setDraft((current) => ({ ...current, token: '' }));
       setSignedInAs(null);
-      setAuthNote('Signed out. The stored token was removed.');
-      setAuthBusy(false);
+      setAuthNote({ tone: 'info', text: 'Signed out. The stored token was removed.' });
+      setAuthAction(null);
     }
   };
 
   const authStatus = authStatusQuery.data;
+  const authBusy = authAction !== null;
+  const needsSetup = Boolean(authStatus?.setupAllowed && !authStatus.initialized);
+  const shortSetupPassword = needsSetup && password.length > 0 && password.length < 10;
 
   return (
-    <div className="mx-auto max-w-[1100px] space-y-4 p-6">
+    <div className="page-shell max-w-[1100px]">
       <div>
         <h2 className="text-lg font-semibold text-ink">Settings</h2>
         <p className="text-xs text-ink-muted">Appearance, connection and agent access</p>
@@ -228,6 +238,7 @@ export function SettingsPage() {
               <SegmentedControl<Appearance>
                 value={appearance}
                 onChange={setAppearance}
+                ariaLabel="Theme"
                 options={[
                   { value: 'system', label: 'System' },
                   { value: 'light', label: 'Light' },
@@ -262,7 +273,7 @@ export function SettingsPage() {
                 onChange={(event) => setDraft((current) => ({ ...current, baseUrl: event.target.value }))}
                 placeholder={DEFAULTS.baseUrl}
                 spellCheck={false}
-                className="h-7 w-full rounded-control border border-line bg-inset px-2 font-mono text-[11px] text-ink outline-none focus:border-line-strong"
+                className="field-input font-mono"
               />
             </Field>
             <Field label="Access token" hint="Bearer token, stored locally">
@@ -273,7 +284,7 @@ export function SettingsPage() {
                 placeholder="paste the access token from sign-in"
                 autoComplete="off"
                 spellCheck={false}
-                className="h-7 w-full rounded-control border border-line bg-inset px-2 font-mono text-[11px] text-ink outline-none focus:border-line-strong"
+                className="field-input font-mono"
               />
             </Field>
             <Field label="WebSocket path" hint="default /ws/v1/telemetry">
@@ -282,7 +293,7 @@ export function SettingsPage() {
                 onChange={(event) => setDraft((current) => ({ ...current, websocketPath: event.target.value }))}
                 placeholder={DEFAULTS.websocketPath}
                 spellCheck={false}
-                className="h-7 w-full rounded-control border border-line bg-inset px-2 font-mono text-[11px] text-ink outline-none focus:border-line-strong"
+                className="field-input font-mono"
               />
             </Field>
             <div className="grid grid-cols-2 gap-3">
@@ -293,7 +304,7 @@ export function SettingsPage() {
                   max={120}
                   value={draft.staleAfterSeconds}
                   onChange={(event) => setDraft((current) => ({ ...current, staleAfterSeconds: event.target.value }))}
-                  className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong tnum"
+                  className="field-input tnum"
                 />
               </Field>
               <Field label="Process refresh" hint="seconds">
@@ -303,25 +314,40 @@ export function SettingsPage() {
                   max={60}
                   value={draft.processRefreshSeconds}
                   onChange={(event) => setDraft((current) => ({ ...current, processRefreshSeconds: event.target.value }))}
-                  className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong tnum"
+                  className="field-input tnum"
                 />
               </Field>
             </div>
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <Button size="sm" onClick={saveConnection} iconLeft={<Save size={12} />}>
+              <Button size="sm" variant="primary" onClick={saveConnection} iconLeft={<Save size={12} aria-hidden="true" />}>
                 Save
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => void testConnection()} disabled={testing} iconLeft={<PlugZap size={12} />}>
+              <Button
+                size="sm"
+                variant="secondary"
+                loading={testing}
+                onClick={() => void testConnection()}
+                disabled={testing}
+                iconLeft={<PlugZap size={12} aria-hidden="true" />}
+              >
                 {testing ? 'Testing…' : 'Test connection'}
               </Button>
-              <Button size="sm" variant="ghost" onClick={resetConnection} iconLeft={<RotateCcw size={12} />}>
+              <Button size="sm" variant="ghost" onClick={resetConnection} iconLeft={<RotateCcw size={12} aria-hidden="true" />}>
                 Reset
               </Button>
             </div>
-            {saveNote && <p className="text-[11px] text-ink-muted">{saveNote}</p>}
-            {testNote && <p className="text-[11px] text-ink-muted">{testNote}</p>}
+            {(saveNote || testNote) && (
+              <div className="flex flex-col items-start gap-1.5">
+                <FeedbackPill note={saveNote} />
+                <FeedbackPill note={testNote} />
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2 text-[11px] text-ink-muted">
-              <span className={`badge ${linkStatus === 'live' ? 'ok' : linkStatus === 'stale' ? 'warn' : linkStatus === 'unauthorized' ? 'bad' : ''}`}>
+              <span
+                className={`badge ${
+                  linkStatus === 'live' ? 'ok' : linkStatus === 'stale' ? 'warn' : linkStatus === 'unauthorized' ? 'bad' : ''
+                }`}
+              >
                 {linkStatus}
               </span>
               <span>
@@ -348,53 +374,83 @@ export function SettingsPage() {
                 value={username}
                 onChange={(event) => setUsername(event.target.value)}
                 autoComplete="username"
-                className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong"
+                className="field-input"
               />
             </Field>
-            <Field label="Password">
+            <Field label="Password" hint={needsSetup ? '10+ characters required' : '10+ characters for setup'}>
               <input
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                autoComplete="current-password"
-                className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong"
+                autoComplete={needsSetup ? 'new-password' : 'current-password'}
+                aria-invalid={shortSetupPassword || undefined}
+                className="field-input"
               />
             </Field>
+            {shortSetupPassword ? (
+              <p className="text-[11px] text-warn">Administrator password must be at least 10 characters.</p>
+            ) : needsSetup ? (
+              <p className="text-[11px] text-ink-faint">
+                {password.length >= 10
+                  ? 'Meets the 10+ character minimum for administrator setup.'
+                  : 'First-run administrator setup requires 10+ characters.'}
+              </p>
+            ) : null}
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" size="sm" disabled={authBusy || !username.trim() || !password} iconLeft={<ShieldCheck size={12} />}>
-                {authBusy ? 'Working…' : 'Sign in'}
+              <Button
+                type="submit"
+                size="sm"
+                variant="primary"
+                loading={authAction === 'signin'}
+                disabled={authBusy || !username.trim() || !password}
+                iconLeft={<ShieldCheck size={12} aria-hidden="true" />}
+              >
+                {authAction === 'signin' ? 'Working…' : 'Sign in'}
               </Button>
-              {authStatus?.setupAllowed && !authStatus.initialized && (
-                <Button type="button" size="sm" variant="secondary" disabled={authBusy || !username.trim() || password.length < 10} onClick={() => void createAccount()}>
+              {needsSetup && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  loading={authAction === 'setup'}
+                  disabled={authBusy || !username.trim() || password.length < 10}
+                  onClick={() => void createAccount()}
+                >
                   Create administrator
                 </Button>
               )}
               {(token !== '' || authStatus?.authenticated) && (
-                <Button type="button" size="sm" variant="ghost" disabled={authBusy} onClick={() => void signOut()}>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  loading={authAction === 'signout'}
+                  disabled={authBusy}
+                  onClick={() => void signOut()}
+                >
                   Sign out
                 </Button>
               )}
             </div>
-            {authStatus?.setupAllowed && !authStatus.initialized && password.length > 0 && password.length < 10 && (
-              <p className="text-[11px] text-warn">Administrator password must be at least 10 characters.</p>
-            )}
-            {authNote && <p className="text-[11px] text-ink-muted">{authNote}</p>}
+            <FeedbackPill note={authNote} />
           </form>
 
-          <div className="space-y-2 text-[11px] text-ink-muted">
+          <div className="inset-well space-y-2 p-3 text-[11px] text-ink-muted">
             <p>
               Status:{' '}
-              {authStatusQuery.isLoading
-                ? 'checking…'
-                : authStatusQuery.isError
-                  ? 'unavailable'
-                  : authStatus?.initialized
-                    ? 'account initialized'
-                    : 'no account yet'}
+              <span className="font-medium text-ink">
+                {authStatusQuery.isLoading
+                  ? 'checking…'
+                  : authStatusQuery.isError
+                    ? 'unavailable'
+                    : authStatus?.initialized
+                      ? 'account initialized'
+                      : 'no account yet'}
+              </span>
               {authStatus?.authenticated ? ' · session active' : ''}
             </p>
             <p>
-              Stored token: <span className="text-ink">{token === '' ? 'none' : 'yes'}</span>
+              Stored token: <span className="font-medium text-ink">{token === '' ? 'none' : 'yes'}</span>
               {signedInAs ? ` · ${signedInAs}` : ''}
             </p>
             <p>
@@ -410,7 +466,20 @@ export function SettingsPage() {
       </Panel>
 
       <Panel title="Agent configuration" subtitle="SQLite retention and collector cadence">
-        {agentSettingsQuery.isSuccess ? (
+        {agentSettingsQuery.isLoading ? (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {Array.from({ length: 4 }, (_, index) => (
+              <div key={index} className="skeleton h-11 rounded-control" />
+            ))}
+          </div>
+        ) : agentSettingsQuery.isError ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <FeedbackPill note={{ tone: 'bad', text: errorMessage(agentSettingsQuery.error) }} />
+            <Button size="sm" variant="secondary" onClick={() => void agentSettingsQuery.refetch()}>
+              Retry
+            </Button>
+          </div>
+        ) : agentSettingsQuery.isSuccess ? (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
               <Field label="Retention" hint="1..365 days">
@@ -420,7 +489,7 @@ export function SettingsPage() {
                   max={365}
                   value={agentRetention}
                   onChange={(event) => setAgentRetention(event.target.value)}
-                  className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong tnum"
+                  className="field-input tnum"
                 />
               </Field>
               <Field label="Fast interval" hint="500..10000 ms">
@@ -431,7 +500,7 @@ export function SettingsPage() {
                   step={100}
                   value={agentFastMs}
                   onChange={(event) => setAgentFastMs(event.target.value)}
-                  className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong tnum"
+                  className="field-input tnum"
                 />
               </Field>
               <Field label="Processes interval" hint="1000..30000 ms">
@@ -442,7 +511,7 @@ export function SettingsPage() {
                   step={500}
                   value={agentProcMs}
                   onChange={(event) => setAgentProcMs(event.target.value)}
-                  className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong tnum"
+                  className="field-input tnum"
                 />
               </Field>
               <Field label="Battery interval" hint="2000..60000 ms">
@@ -453,15 +522,22 @@ export function SettingsPage() {
                   step={500}
                   value={agentBatMs}
                   onChange={(event) => setAgentBatMs(event.target.value)}
-                  className="h-7 w-full rounded-control border border-line bg-inset px-2 text-[11px] text-ink outline-none focus:border-line-strong tnum"
+                  className="field-input tnum"
                 />
               </Field>
             </div>
-            <div className="flex items-center gap-2">
-              <Button size="sm" onClick={() => void saveAgentSettings()} disabled={agentSaving} iconLeft={<Save size={12} />}>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="primary"
+                loading={agentSaving}
+                onClick={() => void saveAgentSettings()}
+                disabled={agentSaving}
+                iconLeft={<Save size={12} aria-hidden="true" />}
+              >
                 {agentSaving ? 'Saving…' : 'Save agent settings'}
               </Button>
-              {agentNote && <span className="text-[11px] text-ink-muted">{agentNote}</span>}
+              <FeedbackPill note={agentNote} />
             </div>
           </div>
         ) : (
@@ -483,7 +559,7 @@ export function SettingsPage() {
         </Panel>
 
         <Panel title="Reset this browser" subtitle="Local preferences only">
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <p className="text-[11px] text-ink-muted">
               Clears the saved appearance, connection address, token and layout for this origin. It does not
               change the agent or the host.
@@ -501,6 +577,34 @@ export function SettingsPage() {
           </div>
         </Panel>
       </div>
+    </div>
+  );
+}
+
+function FeedbackPill({ note }: { note: FeedbackNote | null }) {
+  if (!note) return null;
+  const colorVar = note.tone === 'ok' ? '--ok' : note.tone === 'bad' ? '--bad' : null;
+  return (
+    <div
+      role={note.tone === 'bad' ? 'alert' : 'status'}
+      className="inline-flex max-w-full items-center gap-1.5 rounded-control border border-line bg-inset px-2.5 py-1 text-[11px]"
+      style={
+        colorVar
+          ? {
+              borderColor: `color-mix(in srgb, var(${colorVar}) 32%, var(--line))`,
+              backgroundColor: `color-mix(in srgb, var(${colorVar}) 7%, var(--inset))`,
+            }
+          : undefined
+      }
+    >
+      {note.tone === 'ok' ? (
+        <CheckCircle2 size={12} className="shrink-0 text-ok" aria-hidden="true" />
+      ) : note.tone === 'bad' ? (
+        <AlertCircle size={12} className="shrink-0 text-bad" aria-hidden="true" />
+      ) : (
+        <Info size={12} className="shrink-0 text-ink-faint" aria-hidden="true" />
+      )}
+      <span className={note.tone === 'bad' ? 'text-bad' : 'text-ink-muted'}>{note.text}</span>
     </div>
   );
 }
