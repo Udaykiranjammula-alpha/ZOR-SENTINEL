@@ -8,6 +8,9 @@
 [![Windows 10/11](https://img.shields.io/badge/Platform-Windows_10%2F11_x64-0078D4?logo=windows&logoColor=white)](START-ZOR.ps1)
 [![MIT License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![CI](https://github.com/Udaykiranjammula-alpha/ZOR-SENTINEL/actions/workflows/ci.yml/badge.svg)](https://github.com/Udaykiranjammula-alpha/ZOR-SENTINEL/actions/workflows/ci.yml)
+[![Website](https://img.shields.io/badge/Website-Three.js_Showcase-0A84FF)](https://udaykiranjammula-alpha.github.io/ZOR-SENTINEL/)
+
+**Live Public Website & Download Portal:** [udaykiranjammula-alpha.github.io/ZOR-SENTINEL](https://udaykiranjammula-alpha.github.io/ZOR-SENTINEL/) *(interactive Three.js 3D hardware showcase & direct `v1.1.1` portable download)*
 
 ---
 
@@ -63,7 +66,7 @@ Every route is served from `frontend/dist` on the unified backend origin (`http:
 
 ZOR Sentinel is built to move cleanly across heterogeneous Windows 10/11 x64 laptops (single or hybrid Optimus GPUs, Intel Core Ultra / AMD Ryzen mobile CPUs, LPDDR4/LPDDR5, single or dual batteries, and paths containing spaces):
 
-- **Zero-Dependency Portable Release (`ZOR-Sentinel-Portable-win64.zip`):** A self-contained `37.2 MB` (`38,969,591` bytes) archive bundling official Windows embeddable Python `3.12.5`, pinned `win_amd64` wheels + `pywin32` DLLs, pre-built `frontend/dist`, `ZorSensorBridge.exe`, and space-safe auto-root-discovering `ZorTray.exe`. Target laptops need **zero** pre-installed Python, Node.js, or compiler tools.
+- **Zero-Dependency Portable Release (`ZOR-Sentinel-Portable-win64.zip`):** A self-contained `37.4 MB` (`39,216,219` bytes at `v1.1.1`) archive bundling official Windows embeddable Python `3.12.5`, pinned `win_amd64` wheels + `pywin32` DLLs, pre-built `frontend/dist`, `ZorSensorBridge.exe`, and space-safe auto-root-discovering `ZorTray.exe`. Target laptops need **zero** pre-installed Python, Node.js, or compiler tools.
 - **Build Your Own Portable Bundle:** Run on any initialized dev machine to generate `dist\ZOR-Sentinel-Portable\` and `dist\ZOR-Sentinel-Portable-win64.zip`:
   ```powershell
   .\scripts\build_portable.ps1 -Zip
