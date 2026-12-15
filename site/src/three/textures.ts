@@ -879,12 +879,13 @@ export function createWordmarkGlyphTexture(letter: string): THREE.CanvasTexture 
   const c = createCanvas(W, H);
   const ctx = getCtx2d(c);
 
-  const grad = ctx.createLinearGradient(0, 110, 0, H - 110);
-  grad.addColorStop(0.0, 'rgba(223, 231, 224, 0.84)');
-  grad.addColorStop(0.55, 'rgba(182, 194, 188, 0.46)');
-  grad.addColorStop(1.0, 'rgba(62, 72, 76, 0.08)');
+  const grad = ctx.createLinearGradient(0, 96, 0, H - 96);
+  grad.addColorStop(0.0, 'rgba(232, 240, 234, 0.96)');
+  grad.addColorStop(0.48, 'rgba(182, 200, 190, 0.78)');
+  grad.addColorStop(0.84, 'rgba(104, 122, 118, 0.34)');
+  grad.addColorStop(1.0, 'rgba(34, 44, 48, 0.04)');
 
-  ctx.font = '300 720px "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.font = '600 710px "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = grad;
@@ -902,14 +903,116 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   const c = createCanvas(S, S);
   const ctx = getCtx2d(c);
   const g = ctx.createRadialGradient(S * 0.5, S * 0.5, S * 0.08, S * 0.5, S * 0.5, S * 0.5);
-  g.addColorStop(0.0, 'rgba(0, 0, 0, 0.86)');
-  g.addColorStop(0.52, 'rgba(2, 4, 6, 0.58)');
-  g.addColorStop(0.84, 'rgba(2, 4, 6, 0.14)');
+  g.addColorStop(0.0, 'rgba(0, 0, 0, 0.9)');
+  g.addColorStop(0.5, 'rgba(2, 4, 6, 0.64)');
+  g.addColorStop(0.84, 'rgba(2, 4, 6, 0.16)');
   g.addColorStop(1.0, 'rgba(2, 4, 6, 0.0)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, S, S);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createSkyDomeTexture(): THREE.CanvasTexture {
+  const W = 1024;
+  const H = 512;
+  const c = createCanvas(W, H);
+  const ctx = getCtx2d(c);
+
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0.0, '#04070b');
+  sky.addColorStop(0.24, '#081018');
+  sky.addColorStop(0.46, '#0d1a24');
+  sky.addColorStop(0.56, '#14242f');
+  sky.addColorStop(0.68, '#0b141c');
+  sky.addColorStop(0.84, '#070b10');
+  sky.addColorStop(1.0, '#070b10');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  /* Subtle warm ember atmospheric diffusion near the upper-right eclipse azimuth */
+  const scatter = ctx.createRadialGradient(W * 0.71, H * 0.36, 8, W * 0.71, H * 0.36, W * 0.28);
+  scatter.addColorStop(0.0, 'rgba(204, 72, 34, 0.22)');
+  scatter.addColorStop(0.42, 'rgba(130, 44, 24, 0.09)');
+  scatter.addColorStop(1.0, 'rgba(10, 16, 22, 0.0)');
+  ctx.fillStyle = scatter;
+  ctx.fillRect(0, 0, W, H);
+
+  /* Crisp distant cold starlight pinpoints in the upper dome */
+  const rnd = mulberry32(9081);
+  for (let i = 0; i < 190; i += 1) {
+    const x = rnd() * W;
+    const y = rnd() * H * 0.44;
+    const r = rnd() < 0.14 ? 1.15 : 0.65;
+    const alpha = (0.12 + rnd() * 0.48) * (1 - y / (H * 0.48));
+    ctx.fillStyle = rnd() < 0.25 ? `rgba(176, 214, 255, ${alpha.toFixed(3)})` : `rgba(226, 234, 242, ${alpha.toFixed(3)})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createHorizonSilhouetteTexture(): THREE.CanvasTexture {
+  const W = 2048;
+  const H = 384;
+  const c = createCanvas(W, H);
+  const ctx = getCtx2d(c);
+  const rnd = mulberry32(5521);
+
+  const drawRidgeLayer = (baseY: number, amp: number, fillTop: string, fillBot: string, rimAlpha: number, seedOffset: number) => {
+    const pts: Array<[number, number]> = [];
+    const steps = 112;
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const x = t * W;
+      const envelope =
+        Math.sin(t * Math.PI * 1.1 + seedOffset) * 0.42 +
+        Math.sin(t * Math.PI * 4.3 + seedOffset * 1.7) * 0.28 +
+        Math.sin(t * Math.PI * 11.7 + seedOffset * 0.9) * 0.16 +
+        (rnd() - 0.5) * 0.18;
+      /* Stepped industrial terrace ridges + subtle natural valley center */
+      const centerDip = 1.0 - Math.exp(-Math.pow((t - 0.5) * 3.1, 2)) * 0.34;
+      const y = baseY - (envelope * amp * 0.5 + amp * 0.48) * centerDip;
+      pts.push([x, clamp(y, 18, H - 10)]);
+    }
+
+    const grad = ctx.createLinearGradient(0, baseY - amp, 0, H);
+    grad.addColorStop(0.0, fillTop);
+    grad.addColorStop(1.0, fillBot);
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (const [x, y] of pts) {
+      ctx.lineTo(x, y);
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = `rgba(116, 152, 178, ${rimAlpha.toFixed(3)})`;
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i += 1) {
+      const [x, y] = pts[i];
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  };
+
+  drawRidgeLayer(H * 0.72, 118, 'rgba(13, 23, 31, 0.72)', 'rgba(7, 11, 16, 0.96)', 0.12, 0.4);
+  drawRidgeLayer(H * 0.8, 86, 'rgba(9, 15, 21, 0.94)', 'rgba(6, 10, 15, 1.0)', 0.18, 2.3);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tex;
 }
@@ -922,19 +1025,127 @@ export function createApertureDiscTexture(): THREE.CanvasTexture {
   const cy = S * 0.5;
   const R = S * 0.48;
 
-  /* Serene diffused optical ember studio corona — zero distracting strokes */
-  const halo = ctx.createRadialGradient(cx, cy, R * 0.02, cx, cy, R);
-  halo.addColorStop(0.0, 'rgba(255, 128, 72, 0.46)');
-  halo.addColorStop(0.26, 'rgba(232, 76, 34, 0.24)');
-  halo.addColorStop(0.58, 'rgba(136, 34, 16, 0.08)');
-  halo.addColorStop(0.84, 'rgba(64, 18, 10, 0.02)');
-  halo.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
-  ctx.fillStyle = halo;
+  /* Outer warm diffused crimson-ember atmospheric corona */
+  const corona = ctx.createRadialGradient(cx, cy, R * 0.24, cx, cy, R);
+  corona.addColorStop(0.0, 'rgba(255, 118, 64, 0.44)');
+  corona.addColorStop(0.42, 'rgba(214, 62, 28, 0.24)');
+  corona.addColorStop(0.72, 'rgba(118, 26, 14, 0.08)');
+  corona.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  ctx.fillStyle = corona;
   ctx.fillRect(0, 0, S, S);
+
+  /* Crisp sculpted silicon-lunar crimson core disc with lithographic depth */
+  const discR = R * 0.44;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, discR, 0, TAU);
+  ctx.clip();
+
+  const body = ctx.createRadialGradient(
+    cx - discR * 0.28,
+    cy - discR * 0.26,
+    discR * 0.08,
+    cx + discR * 0.12,
+    cy + discR * 0.14,
+    discR * 1.15,
+  );
+  body.addColorStop(0.0, '#ffae78');
+  body.addColorStop(0.32, '#ea6634');
+  body.addColorStop(0.68, '#962814');
+  body.addColorStop(1.0, '#360c07');
+  ctx.fillStyle = body;
+  ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+
+  /* Subtle dark maria / wafer lithography patches clipped inside disc */
+  const mariaNoise = fbmCanvas(256, 256, 841, 4, 6, 1.25);
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.globalAlpha = 0.42;
+  ctx.drawImage(mariaNoise, cx - discR, cy - discR, discR * 2, discR * 2);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1.0;
+
+  /* Precision concentric reticle micro-bands subtly engraved inside the disc */
+  for (const frac of [0.38, 0.64, 0.86]) {
+    ctx.strokeStyle = 'rgba(255, 198, 152, 0.14)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, discR * frac, 0, TAU);
+    ctx.stroke();
+  }
+
+  /* Soft limb feather for realistic optical atmospheric edge */
+  const limb = ctx.createRadialGradient(cx, cy, discR * 0.72, cx, cy, discR);
+  limb.addColorStop(0.0, 'rgba(0, 0, 0, 0.0)');
+  limb.addColorStop(0.86, 'rgba(54, 12, 8, 0.22)');
+  limb.addColorStop(1.0, 'rgba(24, 6, 4, 0.64)');
+  ctx.fillStyle = limb;
+  ctx.fillRect(cx - discR, cy - discR, discR * 2, discR * 2);
+  ctx.restore();
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tex;
+}
+
+export function createPeekPreviewDataUrl(): string {
+  const W = 480;
+  const H = 280;
+  const c = createCanvas(W, H);
+  const ctx = getCtx2d(c);
+
+  /* Moody dark architectural lab thumbnail echoing hero atmosphere */
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0.0, '#070c12');
+  bg.addColorStop(0.55, '#0e1b24');
+  bg.addColorStop(1.0, '#05080c');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  /* Upper-right ember wafer eclipse */
+  const halo = ctx.createRadialGradient(W * 0.76, H * 0.3, 4, W * 0.76, H * 0.3, 98);
+  halo.addColorStop(0.0, 'rgba(255, 146, 86, 0.82)');
+  halo.addColorStop(0.28, 'rgba(218, 72, 34, 0.42)');
+  halo.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.fillStyle = '#e86838';
+  ctx.beginPath();
+  ctx.arc(W * 0.76, H * 0.3, 24, 0, TAU);
+  ctx.fill();
+
+  /* Architectural monolith tiers silhouette + edge rims */
+  const cx = W * 0.48;
+  const drawTier = (w: number, y: number, h: number, fill: string, rim: string) => {
+    const x = cx - w * 0.5;
+    ctx.fillStyle = fill;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = rim;
+    ctx.fillRect(x, y, w, 1.5);
+  };
+
+  drawTier(240, 186, 48, '#0b1017', 'rgba(130, 168, 206, 0.36)');
+  drawTier(172, 142, 46, '#101722', 'rgba(156, 196, 232, 0.45)');
+  drawTier(116, 98, 46, '#151e2c', 'rgba(196, 224, 246, 0.58)');
+  drawTier(64, 72, 28, '#1a2433', 'rgba(125, 211, 252, 0.72)');
+
+  /* Illuminated vertical cryo + amber telemetry slit apertures */
+  ctx.fillStyle = 'rgba(255, 138, 72, 0.88)';
+  ctx.fillRect(cx - 46, 152, 5, 22);
+  ctx.fillRect(cx + 41, 152, 5, 22);
+  ctx.fillStyle = 'rgba(105, 188, 255, 0.92)';
+  ctx.fillRect(cx - 16, 112, 32, 4);
+  ctx.fillRect(cx - 88, 198, 22, 3);
+  ctx.fillRect(cx + 66, 198, 22, 3);
+
+  /* Orbital containment wireframe hint */
+  ctx.strokeStyle = 'rgba(92, 165, 235, 0.32)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(cx, 156, 144, 34, -0.08, 0, TAU);
+  ctx.stroke();
+
+  return c.toDataURL('image/png');
 }

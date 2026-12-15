@@ -30,7 +30,7 @@ import {
   type SubsystemId,
 } from './data/content';
 import { mountTelemetrySimulator } from './components/telemetrySim';
-import { createGrainTileDataUrl } from './three/textures';
+import { createGrainTileDataUrl, createPeekPreviewDataUrl } from './three/textures';
 import { SentinelWorld, type HotspotProjection, type QualityMode } from './three/SentinelWorld';
 
 const MODE_LABELS: Record<SentinelMode, { label: string; status: string }> = {
@@ -354,7 +354,7 @@ function buildApp(): void {
 
         <button type="button" class="peek" id="peek-lab-btn" data-rv="fade" data-cursor aria-label="Open full-screen 3D Hardware Lab">
           <span class="peek-fr">
-            <img src="./assets/overview.png" alt="" loading="eager" decoding="sync" />
+            <img src="${createPeekPreviewDataUrl()}" alt="" loading="eager" decoding="sync" />
             <span class="peek-play"><span id="peek-play-icon"></span></span>
           </span>
           <span class="peek-cap">
@@ -1142,6 +1142,7 @@ function buildApp(): void {
       selectSubsystem(targetSub ?? archActiveSubsystem ?? 'cpu', true);
       window.setTimeout(() => document.getElementById('inspect-exit-btn')?.focus(), 40);
     } else {
+      syncExplode(false);
       labFocusedSubsystem = null;
       world?.focusSubsystem(null, true);
       applyMode(preLabMode, true);

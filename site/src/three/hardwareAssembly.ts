@@ -248,6 +248,24 @@ export function buildHardwareRig(textures?: TextureBundle, envMap?: THREE.Textur
     envMapIntensity: 0.92,
   });
 
+  const amberSlitMat = new THREE.MeshStandardMaterial({
+    color: linearColor(0.95, 0.48, 0.24),
+    emissive: new THREE.Color(0xff6b35),
+    emissiveIntensity: 1.08,
+    metalness: 0.1,
+    roughness: 0.22,
+    toneMapped: false,
+  });
+
+  const cryoSlitMat = new THREE.MeshStandardMaterial({
+    color: linearColor(0.45, 0.78, 0.98),
+    emissive: new THREE.Color(0x52b6ff),
+    emissiveIntensity: 0.95,
+    metalness: 0.1,
+    roughness: 0.22,
+    toneMapped: false,
+  });
+
   const baseCoreMat = new THREE.MeshStandardMaterial({
     color: linearColor(0.14, 0.17, 0.21),
     map: textures?.brushedTitanium.map ?? null,
@@ -554,9 +572,8 @@ export function buildHardwareRig(textures?: TextureBundle, envMap?: THREE.Textur
   siliconLayer.add(gpuGroup);
 
   // =========================================================
-  // LAYER 3: Precision CNC Orthogonal Vapor Manifold, Lathe Venturi Shroud & Airfoil Impeller
+  // LAYER 3: Sculpted Multi-Tiered Thermal Observatory Monolith & Tilted Lathe Turbine
   // =========================================================
-  // Brushed titanium coldplate clamp bridges cleanly seated flush onto CPU & GPU dies
   const cpuColdPlate = new THREE.Mesh(new RoundedBoxGeometry(0.54, 0.04, 0.44, 4, 0.012), brushedTitaniumMat);
   cpuColdPlate.position.set(-0.24, 0.088, 0.54);
   const cpuClampCap = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.016, 0.3, 3, 0.006), darkAnodizedMat);
@@ -570,37 +587,62 @@ export function buildHardwareRig(textures?: TextureBundle, envMap?: THREE.Textur
   tagInteractive(cpuColdPlate, 'thermals', interactiveMeshes);
   tagInteractive(gpuColdPlate, 'thermals', interactiveMeshes);
 
-  // Strict orthogonal stepped CNC manifold shroud covering the rear thermal exhaust plenum (NO crooked plates!)
-  const vaporShroudDeck = new THREE.Mesh(new RoundedBoxGeometry(2.38, 0.034, 0.88, 4, 0.018), darkAnodizedMat);
-  vaporShroudDeck.position.set(-0.02, 0.106, -0.88);
-  const vaporFrontRim = new THREE.Mesh(new RoundedBoxGeometry(2.34, 0.012, 0.032, 2, 0.004), brushedTitaniumMat);
-  vaporFrontRim.position.set(-0.02, 0.125, -0.45);
+  // Sculpted Rear Architectural Cooling Foundation Bridge
+  const vaporShroudDeck = new THREE.Mesh(new RoundedBoxGeometry(2.58, 0.056, 0.96, 4, 0.02), darkAnodizedMat);
+  vaporShroudDeck.position.set(0, 0.116, -0.92);
+  const vaporFrontRim = new THREE.Mesh(new RoundedBoxGeometry(2.52, 0.014, 0.038, 2, 0.005), brushedTitaniumMat);
+  vaporFrontRim.position.set(0, 0.146, -0.455);
   coolingLayer.add(vaporShroudDeck, vaporFrontRim);
   tagInteractive(vaporShroudDeck, 'thermals', interactiveMeshes);
 
-  // Orthogonal parallel precision sintered-copper vapor heatpipes locked via machined saddle clamps
+  // Flanking Precision Buttress Pylons anchored down cleanly onto rear chassis plinth
+  for (const bx of [-1.22, 1.22]) {
+    const pylonColumn = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.26, 0.58, 3, 0.016), darkAnodizedMat);
+    pylonColumn.position.set(bx, 0.01, -0.92);
+    const pylonBody = new THREE.Mesh(new RoundedBoxGeometry(0.3, 0.62, 0.56, 4, 0.02), darkAnodizedMat);
+    pylonBody.position.set(bx, 0.39, -0.92);
+    const pylonCap = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.038, 0.6, 4, 0.012), brushedTitaniumMat);
+    pylonCap.position.set(bx, 0.71, -0.92);
+    const pylonShoulder = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.022, 0.48, 3, 0.008), machinedAluminumMat);
+    pylonShoulder.position.set(bx, 0.736, -0.92);
+    const pylonSlit = new THREE.Mesh(new RoundedBoxGeometry(0.02, 0.3, 0.014, 2, 0.004), amberSlitMat);
+    pylonSlit.position.set(bx * 0.9, 0.41, -0.635);
+    const pylonTrim = new THREE.Mesh(new RoundedBoxGeometry(0.044, 0.34, 0.024, 2, 0.005), brushedTitaniumMat);
+    pylonTrim.position.set(bx * 0.9, 0.41, -0.642);
+    coolingLayer.add(pylonColumn, pylonBody, pylonCap, pylonShoulder, pylonTrim, pylonSlit);
+    tagInteractive(pylonBody, 'thermals', interactiveMeshes);
+  }
+
+  // Grounded structural facade mullions seating Tier 1 seamlessly onto rear vapor shroud
+  for (const mx of [-0.72, 0.72]) {
+    const mullion = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.24, 0.48, 3, 0.012), darkAnodizedMat);
+    mullion.position.set(mx, 0.16, -0.9);
+    coolingLayer.add(mullion);
+  }
+
+  // Orthogonal Sintered-Copper Vapor Heatpipes connecting dies directly into monolith base
   const pipeCurves: THREE.CatmullRomCurve3[] = [
     new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.34, 0.118, 0.52),
-      new THREE.Vector3(-0.62, 0.12, 0.24),
-      new THREE.Vector3(-0.66, 0.128, -0.24),
-      new THREE.Vector3(-0.66, 0.145, -1.04),
+      new THREE.Vector3(-0.62, 0.122, 0.2),
+      new THREE.Vector3(-0.66, 0.145, -0.3),
+      new THREE.Vector3(-0.66, 0.22, -0.92),
     ]),
     new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.14, 0.118, 0.52),
-      new THREE.Vector3(-0.14, 0.122, 0.08),
-      new THREE.Vector3(-0.22, 0.132, -0.4),
-      new THREE.Vector3(-0.22, 0.145, -1.04),
+      new THREE.Vector3(-0.14, 0.125, 0.08),
+      new THREE.Vector3(-0.22, 0.148, -0.4),
+      new THREE.Vector3(-0.22, 0.22, -0.92),
     ]),
     new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.6, 0.118, -0.4),
-      new THREE.Vector3(0.46, 0.128, -0.68),
-      new THREE.Vector3(0.44, 0.145, -1.04),
+      new THREE.Vector3(0.46, 0.14, -0.66),
+      new THREE.Vector3(0.44, 0.22, -0.92),
     ]),
     new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.76, 0.118, -0.4),
-      new THREE.Vector3(0.76, 0.132, -0.78),
-      new THREE.Vector3(0.72, 0.145, -1.04),
+      new THREE.Vector3(0.76, 0.145, -0.74),
+      new THREE.Vector3(0.72, 0.22, -0.92),
     ]),
   ];
 
@@ -610,28 +652,115 @@ export function buildHardwareRig(textures?: TextureBundle, envMap?: THREE.Textur
     tagInteractive(pipe, 'thermals', interactiveMeshes);
   }
 
-  // Ultra-Dense 68-Fin Machined Aluminum Exhaust Core + Brushed Titanium Shroud Hood
-  const finCount = 68;
-  const finGeom = new THREE.BoxGeometry(0.009, 0.18, 0.4);
-  const finStack = new THREE.InstancedMesh(finGeom, machinedAluminumMat, finCount);
-  const finMatrix = new THREE.Matrix4();
-  for (let i = 0; i < finCount; i += 1) {
-    finMatrix.makeTranslation(-1.18 + i * 0.035, 0.195, -1.16);
-    finStack.setMatrixAt(i, finMatrix);
-  }
-  const exhaustCowl = new THREE.Mesh(new RoundedBoxGeometry(2.44, 0.024, 0.44, 3, 0.01), darkAnodizedMat);
-  exhaustCowl.position.set(-0.01, 0.295, -1.16);
-  const cowlChamferTrim = new THREE.Mesh(new RoundedBoxGeometry(2.44, 0.012, 0.024, 2, 0.004), machinedAluminumMat);
-  cowlChamferTrim.position.set(-0.01, 0.305, -0.945);
-  coolingLayer.add(finStack, exhaustCowl, cowlChamferTrim);
-  tagInteractive(finStack, 'thermals', interactiveMeshes);
-  tagInteractive(exhaustCowl, 'thermals', interactiveMeshes);
+  // Stepped 3-Tier Industrial Vapor Exchanger Monolith (Hero Vertical Architecture)
+  const addObservatoryTier = (
+    centerY: number,
+    coreW: number,
+    coreH: number,
+    coreD: number,
+    eaveW: number,
+    eaveD: number,
+    finCount: number,
+    slitMat: THREE.MeshStandardMaterial,
+    slitPairs: number,
+  ) => {
+    const zCenter = -0.92;
+    const core = new THREE.Mesh(new RoundedBoxGeometry(coreW, coreH, coreD, 4, 0.02), darkAnodizedMat);
+    core.position.set(0, centerY, zCenter);
+    coolingLayer.add(core);
+    tagInteractive(core, 'thermals', interactiveMeshes);
 
-  // Turned CNC Lathe Bellmouth Intake Venturi Shroud + 13 Swept Extruded Airfoil Blades
+    /* Horizontal machined aluminum cooling louver stack recessed along the tier flanks */
+    const finGeom = new THREE.BoxGeometry(coreW + 0.036, 0.011, coreD * 0.72);
+    const finInst = new THREE.InstancedMesh(finGeom, machinedAluminumMat, finCount);
+    const fm = new THREE.Matrix4();
+    const span = coreH * 0.72;
+    for (let i = 0; i < finCount; i += 1) {
+      const fy = centerY - span * 0.5 + (finCount > 1 ? (i / (finCount - 1)) * span : 0);
+      fm.makeTranslation(0, fy, zCenter);
+      finInst.setMatrixAt(i, fm);
+    }
+    coolingLayer.add(finInst);
+
+    /* Cantilevered brushed-titanium architectural cooling hood eave with dark anodized soffit */
+    const eaveBase = new THREE.Mesh(
+      new RoundedBoxGeometry(eaveW, 0.032, eaveD, 4, 0.012),
+      darkAnodizedMat,
+    );
+    eaveBase.position.set(0, centerY + coreH * 0.5 + 0.016, zCenter);
+    const eaveTrim = new THREE.Mesh(
+      new RoundedBoxGeometry(eaveW * 1.04, 0.022, eaveD * 1.04, 4, 0.01),
+      brushedTitaniumMat,
+    );
+    eaveTrim.position.set(0, centerY + coreH * 0.5 + 0.04, zCenter);
+    const eaveRidge = new THREE.Mesh(
+      new RoundedBoxGeometry(eaveW * 0.88, 0.016, eaveD * 0.88, 3, 0.006),
+      machinedAluminumMat,
+    );
+    eaveRidge.position.set(0, centerY + coreH * 0.5 + 0.056, zCenter);
+    coolingLayer.add(eaveBase, eaveTrim, eaveRidge);
+
+    /* Recessed warm / cryo telemetry window bays cleanly inset into front & side fascia */
+    for (let s = 0; s < slitPairs; s += 1) {
+      const frac = slitPairs === 1 ? 0 : (s / (slitPairs - 1)) * 2 - 1;
+      const sx = frac * (coreW * 0.34);
+      const frame = new THREE.Mesh(
+        new RoundedBoxGeometry(0.11, coreH * 0.44, 0.024, 2, 0.004),
+        graphiteMat,
+      );
+      frame.position.set(sx, centerY, zCenter + coreD * 0.5 + 0.006);
+      const slit = new THREE.Mesh(
+        new RoundedBoxGeometry(0.068, coreH * 0.3, 0.018, 2, 0.004),
+        slitMat,
+      );
+      slit.position.set(sx, centerY, zCenter + coreD * 0.5 + 0.016);
+      coolingLayer.add(frame, slit);
+    }
+  };
+
+  // Tier 1: Wide Vapor Manifold Hall
+  addObservatoryTier(0.32, 1.92, 0.34, 0.72, 2.26, 0.92, 9, amberSlitMat, 2);
+  // Tier 2: Mid Silicon-Thermal Observatory
+  addObservatoryTier(0.75, 1.46, 0.34, 0.6, 1.76, 0.78, 9, cryoSlitMat, 2);
+  // Tier 3: Crown Acoustic Plenum
+  addObservatoryTier(1.16, 1.0, 0.28, 0.48, 1.24, 0.62, 7, amberSlitMat, 2);
+
+  // Top Crown Monolith Collar + Telemetry Spire Beacon
+  const spireBase = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.075, 0.38, 4, 0.016), darkAnodizedMat);
+  spireBase.position.set(0, 1.4, -0.92);
+  const spireFinCap = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.028, 0.44, 4, 0.01), machinedAluminumMat);
+  spireFinCap.position.set(0, 1.448, -0.92);
+  const spireCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 0.16, 24), brushedTitaniumMat);
+  spireCollar.position.set(0, 1.54, -0.92);
+  const spireMast = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.036, 0.24, 16), machinedAluminumMat);
+  spireMast.position.set(0, 1.68, -0.92);
+  const spireTip = new THREE.Mesh(new THREE.SphereGeometry(0.024, 16, 12), cryoSlitMat);
+  spireTip.position.set(0, 1.805, -0.92);
+  coolingLayer.add(spireBase, spireFinCap, spireCollar, spireMast, spireTip);
+
+  // Architectural Illuminated Observatory Triptych Aperture on Tier 2 chest
+  const triptychBezel = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.25, 0.04, 3, 0.01), brushedTitaniumMat);
+  triptychBezel.position.set(0, 0.75, -0.62);
+  const triptychRecess = new THREE.Mesh(new RoundedBoxGeometry(0.6, 0.19, 0.028, 2, 0.006), graphiteMat);
+  triptychRecess.position.set(0, 0.75, -0.606);
+  const triptychGlow = new THREE.Mesh(new RoundedBoxGeometry(0.52, 0.11, 0.016, 2, 0.004), amberSlitMat);
+  triptychGlow.position.set(0, 0.75, -0.596);
+  const triptychMullionL = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.19, 0.03), darkAnodizedMat);
+  triptychMullionL.position.set(-0.1, 0.75, -0.588);
+  const triptychMullionR = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.19, 0.03), darkAnodizedMat);
+  triptychMullionR.position.set(0.1, 0.75, -0.588);
+  coolingLayer.add(triptychBezel, triptychRecess, triptychGlow, triptychMullionL, triptychMullionR);
+  tagInteractive(triptychBezel, 'thermals', interactiveMeshes);
+
+  // Turned CNC Lathe Bellmouth Intake Venturi Shroud + 13 Swept Airfoil Blades (Low-angled recessed deck cowl)
   const fanHousing = new THREE.Group();
-  fanHousing.position.set(-0.24, 0.165, -0.68);
+  fanHousing.position.set(0, 0.27, -0.54);
+  fanHousing.rotation.x = 0.34;
+  fanHousing.scale.setScalar(0.76);
+  const fanCradle = new THREE.Mesh(new THREE.CylinderGeometry(0.49, 0.51, 0.08, 48), darkAnodizedMat);
+  fanCradle.position.y = -0.02;
   const venturiShroud = new THREE.Mesh(createVenturiBellmouthGeometry(0.405, 0.475, 0.115), brushedTitaniumMat);
-  const shroudRingTrim = new THREE.Mesh(new THREE.TorusGeometry(0.455, 0.008, 14, 72), machinedAluminumMat);
+  const shroudRingTrim = new THREE.Mesh(new THREE.TorusGeometry(0.455, 0.01, 16, 72), graphiteMat);
   shroudRingTrim.rotation.x = Math.PI / 2;
   shroudRingTrim.position.y = 0.056;
   const statorArmGeom = new THREE.BoxGeometry(0.8, 0.01, 0.022);
@@ -640,7 +769,7 @@ export function buildHardwareRig(textures?: TextureBundle, envMap?: THREE.Textur
   const statorB = new THREE.Mesh(statorArmGeom, graphiteMat);
   statorB.position.y = -0.044;
   statorB.rotation.y = Math.PI * 0.5;
-  fanHousing.add(venturiShroud, shroudRingTrim, statorA, statorB);
+  fanHousing.add(fanCradle, venturiShroud, shroudRingTrim, statorA, statorB);
   tagInteractive(venturiShroud, 'thermals', interactiveMeshes);
 
   const fanRotor = new THREE.Group();
@@ -663,23 +792,23 @@ export function buildHardwareRig(textures?: TextureBundle, envMap?: THREE.Textur
   fanHousing.add(fanRotor);
   coolingLayer.add(fanHousing);
 
-  // Subtle Thermal Exhaust Plume particles
-  const plumeCount = 38;
+  // Subtle Thermal Exhaust Plume particles rising from upper conservatory louver core
+  const plumeCount = 44;
   const exhaustPositions = new Float32Array(plumeCount * 3);
   const exhaustSeeds = new Float32Array(plumeCount);
   for (let i = 0; i < plumeCount; i += 1) {
     exhaustSeeds[i] = i / plumeCount;
-    exhaustPositions[i * 3] = -1.08 + (i / plumeCount) * 2.16;
-    exhaustPositions[i * 3 + 1] = 0.21;
-    exhaustPositions[i * 3 + 2] = -1.38;
+    exhaustPositions[i * 3] = -0.58 + (i / plumeCount) * 1.16;
+    exhaustPositions[i * 3 + 1] = 1.28;
+    exhaustPositions[i * 3 + 2] = -0.92;
   }
   const exhaustGeom = new THREE.BufferGeometry();
   exhaustGeom.setAttribute('position', new THREE.BufferAttribute(exhaustPositions, 3));
   const exhaustMat = new THREE.PointsMaterial({
     color: 0xe87949,
-    size: 0.04,
+    size: 0.044,
     transparent: true,
-    opacity: 0.18,
+    opacity: 0.2,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -687,15 +816,22 @@ export function buildHardwareRig(textures?: TextureBundle, envMap?: THREE.Textur
   coolingLayer.add(exhaustPlume);
 
   // =========================================================
-  // LAYER 4: Single Flush Vernier Containment Track & Fresnel Optical Dome
+  // LAYER 4: Dual Precision Vernier Containment Tracks & Fresnel Optical Dome
   // =========================================================
   const rings: THREE.Mesh[] = [];
-  const primaryRing = new THREE.Mesh(new THREE.TorusGeometry(2.08, 0.005, 14, 128), outerRingMat);
+  const primaryRing = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.005, 14, 128), outerRingMat);
   primaryRing.rotation.set(Math.PI * 0.5, 0, 0);
   primaryRing.position.y = -0.22;
   rings.push(primaryRing);
   shieldLayer.add(primaryRing);
   tagInteractive(primaryRing, 'shield', interactiveMeshes);
+
+  const upperRing = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.0042, 12, 112), outerRingMat);
+  upperRing.rotation.set(Math.PI * 0.5, 0, 0);
+  upperRing.position.set(0, 0.82, -0.78);
+  rings.push(upperRing);
+  shieldLayer.add(upperRing);
+  tagInteractive(upperRing, 'shield', interactiveMeshes);
 
   const tickGeom = new RoundedBoxGeometry(0.032, 0.009, 0.009, 2, 0.002);
   const tickMat = new THREE.MeshStandardMaterial({
@@ -710,7 +846,7 @@ export function buildHardwareRig(textures?: TextureBundle, envMap?: THREE.Textur
   for (let i = 0; i < 8; i += 1) {
     const angle = (i / 8) * Math.PI * 2;
     const node = new THREE.Mesh(tickGeom, tickMat);
-    node.position.set(Math.cos(angle) * 2.08, Math.sin(angle) * 2.08, 0);
+    node.position.set(Math.cos(angle) * 2.12, Math.sin(angle) * 2.12, 0);
     node.rotation.z = angle;
     primaryRing.add(node);
   }
@@ -785,9 +921,9 @@ export function buildHardwareRig(textures?: TextureBundle, envMap?: THREE.Textur
     cpu: makeAnchor(siliconLayer, -0.24, 0.14, 0.56),
     gpu: makeAnchor(siliconLayer, 0.68, 0.14, -0.4),
     nvme: makeAnchor(pcbLayer, 0.94, 0.12, 0.66),
-    thermals: makeAnchor(coolingLayer, -0.22, 0.32, -0.92),
+    thermals: makeAnchor(coolingLayer, 0, 0.84, -0.52),
     network: makeAnchor(pcbLayer, -1.02, 0.1, -0.7),
-    shield: makeAnchor(shieldLayer, 1.48, 0.16, -1.08),
+    shield: makeAnchor(shieldLayer, 1.18, 0.88, -0.68),
   };
 
   return {
