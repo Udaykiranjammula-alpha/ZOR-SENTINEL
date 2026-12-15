@@ -798,14 +798,14 @@ export function buildStudioEnvironment(renderer: THREE.WebGLRenderer): {
     disposableMats.push(mat);
   };
 
-  /* Multi-pane cool cyan-white studio key window with crisp dark mullions */
+  /* Multi-pane cool slate-bone studio key window with crisp dark mullions */
   const winAnchor = new THREE.Group();
-  winAnchor.position.set(-5.2, 4.2, 4.8);
+  winAnchor.position.set(-5.2, 4.4, 4.8);
   winAnchor.lookAt(0, 0, 0);
   envScene.add(winAnchor);
 
   const paneGeom = new THREE.PlaneGeometry(1.12, 1.24);
-  const paneColor = new THREE.Color().setRGB(2.8, 3.2, 3.8, THREE.LinearSRGBColorSpace);
+  const paneColor = new THREE.Color().setRGB(2.9, 3.25, 3.65, THREE.LinearSRGBColorSpace);
   const paneMat = new THREE.MeshBasicMaterial({
     color: paneColor,
     side: THREE.DoubleSide,
@@ -826,17 +826,17 @@ export function buildStudioEnvironment(renderer: THREE.WebGLRenderer): {
     }
   }
 
-  /* Cool cyan rim card */
-  addCard(3.2, 5.4, [6.2, 1.7, -2.2], [0.65, 1.4, 2.2]);
+  /* Cool steel rim card */
+  addCard(3.2, 5.4, [6.2, 1.9, -2.0], [0.78, 1.25, 1.85]);
 
-  /* Subtle warm copper fill card */
-  addCard(2.4, 4.6, [2.6, 2.1, -5.6], [2.2, 1.35, 0.7]);
+  /* Warm copper-ember thermal rim fill card */
+  addCard(2.8, 4.8, [2.8, 2.2, -5.4], [2.75, 1.32, 0.58]);
 
   /* Overhead softbox strip */
-  addCard(7.4, 2.2, [0, 6.2, 0.5], [0.55, 0.65, 0.8]);
+  addCard(7.4, 2.2, [0, 6.2, 0.5], [0.58, 0.65, 0.78]);
 
   /* Ground bounce card */
-  addCard(9.0, 9.0, [0, -4.4, 0], [0.09, 0.11, 0.15]);
+  addCard(9.0, 9.0, [0, -4.4, 0], [0.08, 0.095, 0.12]);
 
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   pmremGenerator.compileCubemapShader();
@@ -854,4 +854,110 @@ export function buildStudioEnvironment(renderer: THREE.WebGLRenderer): {
     envRT,
     texture: envRT.texture,
   };
+}
+
+export function createGrainTileDataUrl(): string {
+  const S = 180;
+  const c = createCanvas(S, S);
+  const ctx = getCtx2d(c);
+  const img = ctx.createImageData(S, S);
+  const rnd = mulberry32(4173);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 90 + Math.floor(rnd() * 140);
+    img.data[i] = v;
+    img.data[i + 1] = v;
+    img.data[i + 2] = v;
+    img.data[i + 3] = Math.floor(14 + rnd() * 34);
+  }
+  ctx.putImageData(img, 0, 0);
+  return c.toDataURL('image/png');
+}
+
+export function createWordmarkGlyphTexture(letter: string): THREE.CanvasTexture {
+  const W = 384;
+  const H = 480;
+  const c = createCanvas(W, H);
+  const ctx = getCtx2d(c);
+
+  const grad = ctx.createLinearGradient(0, 60, 0, H - 60);
+  grad.addColorStop(0.0, 'rgba(232, 238, 234, 0.94)');
+  grad.addColorStop(0.55, 'rgba(202, 212, 206, 0.86)');
+  grad.addColorStop(1.0, 'rgba(136, 148, 142, 0.72)');
+
+  ctx.font = '600 390px "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = grad;
+  ctx.fillText(letter, W * 0.5, H * 0.52);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createContactShadowTexture(): THREE.CanvasTexture {
+  const S = 256;
+  const c = createCanvas(S, S);
+  const ctx = getCtx2d(c);
+  const g = ctx.createRadialGradient(S * 0.5, S * 0.5, S * 0.08, S * 0.5, S * 0.5, S * 0.5);
+  g.addColorStop(0.0, 'rgba(0, 0, 0, 0.86)');
+  g.addColorStop(0.52, 'rgba(2, 4, 6, 0.58)');
+  g.addColorStop(0.84, 'rgba(2, 4, 6, 0.14)');
+  g.addColorStop(1.0, 'rgba(2, 4, 6, 0.0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+export function createApertureDiscTexture(): THREE.CanvasTexture {
+  const S = 512;
+  const c = createCanvas(S, S);
+  const ctx = getCtx2d(c);
+  const cx = S * 0.5;
+  const cy = S * 0.5;
+  const R = S * 0.45;
+
+  const halo = ctx.createRadialGradient(cx, cy, R * 0.12, cx, cy, R);
+  halo.addColorStop(0.0, 'rgba(255, 114, 62, 0.46)');
+  halo.addColorStop(0.45, 'rgba(232, 76, 34, 0.24)');
+  halo.addColorStop(0.76, 'rgba(180, 44, 24, 0.08)');
+  halo.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, S, S);
+
+  /* Crisp precision vernier arc engravings around the thermal optical aperture */
+  ctx.strokeStyle = 'rgba(255, 184, 148, 0.34)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R * 0.72, 0, TAU);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(223, 231, 224, 0.22)';
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, R * 0.84, 0, TAU);
+  ctx.stroke();
+
+  for (let i = 0; i < 72; i += 1) {
+    const a = (i / 72) * TAU;
+    const inner = R * (i % 6 === 0 ? 0.67 : 0.70);
+    const outer = R * 0.72;
+    ctx.strokeStyle = i % 6 === 0 ? 'rgba(255, 200, 170, 0.48)' : 'rgba(223, 231, 224, 0.2)';
+    ctx.lineWidth = i % 6 === 0 ? 1.8 : 1.0;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+    ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
 }

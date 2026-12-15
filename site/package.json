@@ -11,6 +11,8 @@
     "preview": "vite preview --host 127.0.0.1 --port 4174"
   },
   "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/onest": "^5.3.2",
     "lucide": "^0.511.0",
     "three": "^0.175.0"
   },

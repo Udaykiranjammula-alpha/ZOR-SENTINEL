@@ -28,12 +28,12 @@ export interface ActChapterSpec {
 }
 
 export const ACT_CHAPTERS: ActChapterSpec[] = [
-  { id: 'top', code: '01', label: 'Core', kickerTag: 'WIN32 / PDH' },
-  { id: 'architecture', code: '02', label: 'Engine', kickerTag: '6 COLLECTORS' },
-  { id: 'telemetry', code: '03', label: 'Bench', kickerTag: '0.468% CPU' },
-  { id: 'gallery', code: '04', label: 'Screens', kickerTag: '15 ROUTES' },
-  { id: 'security', code: '05', label: 'Shield', kickerTag: '127.0.0.1' },
-  { id: 'download', code: '06', label: 'Vault', kickerTag: 'PORTABLE X64' },
+  { id: 'top', code: '00', label: 'Hero', kickerTag: 'WIN32 · PDH' },
+  { id: 'architecture', code: '01', label: 'Architecture', kickerTag: '0.468% IDLE CPU' },
+  { id: 'gallery', code: '02', label: '15 Screens', kickerTag: 'LIGHT & DARK' },
+  { id: 'telemetry', code: '03', label: 'Subsystem Atlas', kickerTag: '6 COLLECTORS' },
+  { id: 'security', code: '04', label: 'Shield', kickerTag: '127.0.0.1' },
+  { id: 'download', code: '05', label: 'Release Vault', kickerTag: 'PORTABLE X64' },
 ];
 
 export interface SubsystemSpec {

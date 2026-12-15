@@ -24,13 +24,13 @@ const DEFAULT_CONFIG: PostProcessConfig = {
   enabled: true,
   msaaSamples: 2,
   bloomLevels: 4,
-  bloomThreshold: 0.88,
-  bloomKnee: 0.48,
-  bloomStrength: 0.34,
-  caStrength: 0.75,
-  vignetteStrength: 0.62,
-  grainStrength: 0.014,
-  exposure: 1.06,
+  bloomThreshold: 0.9,
+  bloomKnee: 0.45,
+  bloomStrength: 0.27,
+  caStrength: 0.65,
+  vignetteStrength: 0.68,
+  grainStrength: 0.015,
+  exposure: 1.02,
 };
 
 const QUAD_VERTEX_SHADER = /* glsl */ `

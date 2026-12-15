@@ -26,7 +26,7 @@ export function mountTelemetrySimulator(
           <span class="live-dot" aria-hidden="true"></span>
           <h3>Hardware Telemetry Simulator</h3>
         </div>
-        <p class="sim-subtitle">Calibrated to verified Ryzen 7 7435HS + RTX 3050 benchmarks · drives the 3D rig live</p>
+        <p class="sim-subtitle">Calibrated to verified Ryzen 7 7435HS + RTX 3050 benchmarks · drives the live 3D monolith</p>
       </div>
       <span class="pill tnum" id="sim-badge">${TELEMETRY_PRESETS.idle.badge}</span>
     </div>
@@ -60,30 +60,30 @@ export function mountTelemetrySimulator(
       <div class="sim-chart-legend">
         <span><i class="leg-dot leg-cpu"></i>CPU Utilization (%)</span>
         <span><i class="leg-dot leg-temp"></i>GPU Thermal (°C)</span>
-        <span class="tnum" style="margin-left:auto;color:var(--ink-faint);">1s cadence</span>
+        <span class="tnum" style="margin-left:auto;color:var(--muted);">1s cadence</span>
       </div>
       <svg id="sim-sparkline" viewBox="0 0 420 96" preserveAspectRatio="none" role="img" aria-label="CPU and thermal telemetry graph">
         <defs>
           <linearGradient id="cpuAreaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.32" />
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
             <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0" />
           </linearGradient>
         </defs>
-        <line x1="0" y1="14" x2="420" y2="14" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 4" />
-        <line x1="0" y1="50" x2="420" y2="50" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 4" />
-        <line x1="0" y1="86" x2="420" y2="86" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 4" />
-        <text x="4" y="11" fill="rgba(154,165,184,0.62)" font-size="8.5" font-family="monospace">100</text>
-        <text x="4" y="47" fill="rgba(154,165,184,0.62)" font-size="8.5" font-family="monospace">50</text>
-        <text x="4" y="83" fill="rgba(154,165,184,0.62)" font-size="8.5" font-family="monospace">0</text>
+        <line x1="0" y1="14" x2="420" y2="14" stroke="rgba(223,231,224,0.08)" stroke-dasharray="3 4" />
+        <line x1="0" y1="50" x2="420" y2="50" stroke="rgba(223,231,224,0.08)" stroke-dasharray="3 4" />
+        <line x1="0" y1="86" x2="420" y2="86" stroke="rgba(223,231,224,0.08)" stroke-dasharray="3 4" />
+        <text x="4" y="11" fill="rgba(170,180,173,0.55)" font-size="8.5" font-family="monospace">100</text>
+        <text x="4" y="47" fill="rgba(170,180,173,0.55)" font-size="8.5" font-family="monospace">50</text>
+        <text x="4" y="83" fill="rgba(170,180,173,0.55)" font-size="8.5" font-family="monospace">0</text>
         <path id="sim-cpu-area" fill="url(#cpuAreaGrad)" d="" />
-        <path id="sim-cpu-line" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="" />
-        <path id="sim-temp-line" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="" />
+        <path id="sim-cpu-line" fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="" />
+        <path id="sim-temp-line" fill="none" stroke="#e84c22" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="" />
       </svg>
     </div>
 
     <div class="sim-cores-head">
       <span>16 Logical Threads (0–15) · Mirrored on 3D Die Array</span>
-      <span class="tnum" id="sim-note" style="color:var(--ink-muted);"></span>
+      <span class="tnum" id="sim-note" style="color:var(--bone-dim);"></span>
     </div>
     <div class="sim-cores-grid" id="sim-cores-grid" aria-label="16 logical CPU core bars"></div>
   `;
@@ -186,18 +186,16 @@ export function mountTelemetrySimulator(
 
     coreFills.forEach((fill, idx) => {
       const val = liveSpread[idx] ?? 5;
-      const visualPct = Math.max(20, Math.min(100, Math.round(16 + Math.pow(val / 100, 0.72) * 84)));
+      const visualPct = preset.id === 'idle' ? Math.max(12, Math.round(val * 2.1)) : Math.max(12, val);
       fill.style.height = `${visualPct}%`;
-      fill.dataset.load = String(val);
-      fill.setAttribute('title', `Thread ${idx}: ${val}%`);
       fill.style.background =
         val > 80
-          ? 'linear-gradient(180deg, #fbbf24 0%, #d97706 100%)'
+          ? 'var(--vermilion)'
           : preset.id === 'compute'
-            ? 'linear-gradient(180deg, #7dd3fc 0%, #0284c7 100%)'
+            ? 'var(--cryo)'
             : preset.id === 'battery'
-              ? 'linear-gradient(180deg, #c4b5fd 0%, #7c3aed 100%)'
-              : 'linear-gradient(180deg, #7dd3fc 0%, #0a84ff 100%)';
+              ? 'var(--violet)'
+              : 'rgba(223, 231, 224, 0.78)';
     });
 
     onDriveChange(

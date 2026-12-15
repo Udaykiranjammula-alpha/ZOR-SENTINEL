@@ -8,15 +8,15 @@ export interface TelemetryGridUniforms {
   uPulseStrength: THREE.IUniform<number>;
 }
 
-export function createTelemetryGridMaterial(accentHex = 0x0a84ff): {
+export function createTelemetryGridMaterial(accentHex = 0xe84c22): {
   material: THREE.ShaderMaterial;
   uniforms: TelemetryGridUniforms;
 } {
   const uniforms: TelemetryGridUniforms = {
     uTime: { value: 0 },
     uColor: { value: new THREE.Color(accentHex) },
-    uSecondaryColor: { value: new THREE.Color(0x1f3552) },
-    uPulseStrength: { value: 0.75 },
+    uSecondaryColor: { value: new THREE.Color(0x52606d) },
+    uPulseStrength: { value: 0.42 },
   };
 
   const vertexShader = /* glsl */ `
@@ -40,39 +40,32 @@ export function createTelemetryGridMaterial(accentHex = 0x0a84ff): {
     varying vec3 vWorldPos;
     varying vec2 vUv;
 
-    float gridLine(vec2 coord, float scale, float width) {
-      vec2 scaled = coord * scale;
-      vec2 dist = abs(fract(scaled - 0.5) - 0.5);
-      vec2 line = 1.0 - smoothstep(0.0, width, dist);
-      return max(line.x, line.y);
-    }
-
     void main() {
       vec2 p = vWorldPos.xz;
       float radial = length(p);
 
-      /* Analytical two-tier precision circuit grid */
-      float minor = gridLine(p, 1.5, 0.045);
-      float major = gridLine(p, 0.375, 0.022);
+      /* Precision concentric micrometer calibration rings around the hardware monolith */
+      float ringBand = abs(fract(radial * 0.42 - 0.5) - 0.5);
+      float rings = (1.0 - smoothstep(0.0, 0.015, ringBand)) * smoothstep(2.05, 2.35, radial);
 
-      /* Axis hairlines */
-      float axisX = 1.0 - smoothstep(0.0, 0.032, abs(p.x));
-      float axisZ = 1.0 - smoothstep(0.0, 0.032, abs(p.y));
+      /* Hairline optical axis fiducials (muted pewter) */
+      float axisX = (1.0 - smoothstep(0.0, 0.012, abs(p.x))) * smoothstep(2.1, 2.6, radial);
+      float axisZ = (1.0 - smoothstep(0.0, 0.012, abs(p.y))) * smoothstep(2.1, 2.6, radial);
       float axis = max(axisX, axisZ);
 
-      /* Outward telemetry scan pulse ring */
-      float wavePos = mod(uTime * 2.15, 16.0);
-      float waveBand = exp(-pow(radial - wavePos, 2.0) * 1.45) * uPulseStrength;
+      /* Restrained concentric sweep wave — zero loud wireframe confetti */
+      float wavePos = 2.05 + mod(uTime * 1.4, 7.2);
+      float waveBand = exp(-pow(radial - wavePos, 2.0) * 2.4) * uPulseStrength;
 
-      /* Crisp distance fade so horizon dissolves cleanly into fog */
-      float fade = 1.0 - smoothstep(4.5, 18.5, radial);
+      /* Smooth radial vignette falloff into obsidian floor fog */
+      float fade = 1.0 - smoothstep(2.6, 8.8, radial);
 
-      vec3 baseCol = uSecondaryColor * (minor * 0.32 + major * 0.72);
-      vec3 accentCol = uColor * (major * 0.45 + axis * 0.65 + waveBand * (0.45 + minor * 0.9 + major * 1.1));
+      vec3 baseCol = uSecondaryColor * (rings * 0.22 + axis * 0.26);
+      vec3 accentCol = uColor * (waveBand * (0.10 + rings * 0.65 + axis * 0.45));
       vec3 col = baseCol + accentCol;
 
-      float alpha = clamp((minor * 0.22 + major * 0.45 + axis * 0.5 + waveBand * 0.6) * fade, 0.0, 0.92);
-      if (alpha < 0.006) discard;
+      float alpha = clamp((rings * 0.14 + axis * 0.17 + waveBand * 0.12) * fade, 0.0, 0.28);
+      if (alpha < 0.004) discard;
 
       gl_FragColor = vec4(col, alpha);
     }

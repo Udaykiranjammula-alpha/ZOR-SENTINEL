@@ -11,7 +11,14 @@ import {
   type TelemetryGridUniforms,
   type WispUniforms,
 } from './shaders';
-import { buildStudioEnvironment, createTextureBundle, type TextureBundle } from './textures';
+import {
+  buildStudioEnvironment,
+  createApertureDiscTexture,
+  createContactShadowTexture,
+  createTextureBundle,
+  createWordmarkGlyphTexture,
+  type TextureBundle,
+} from './textures';
 
 export type QualityTier = 'high' | 'eco';
 export type QualityMode = 'auto' | 'high' | 'eco';
@@ -52,44 +59,44 @@ interface ModeStyle {
 
 const MODE_STYLES: Record<SentinelMode, ModeStyle> = {
   overview: {
-    coreColor: 0x0a84ff,
-    ringColor: 0x2f6aa6,
-    ringSpeed: 0.26,
-    shieldOpacity: 0.04,
+    coreColor: 0xe84c22,
+    ringColor: 0x64748b,
+    ringSpeed: 0.12,
+    shieldOpacity: 0.025,
     shieldScale: 1.0,
-    accentIntensity: 2.35,
+    accentIntensity: 2.15,
   },
   compute: {
     coreColor: 0x38bdf8,
-    ringColor: 0x0a84ff,
-    ringSpeed: 0.48,
-    shieldOpacity: 0.065,
-    shieldScale: 0.96,
-    accentIntensity: 3.1,
+    ringColor: 0x3b82f6,
+    ringSpeed: 0.24,
+    shieldOpacity: 0.04,
+    shieldScale: 0.98,
+    accentIntensity: 2.85,
   },
   thermal: {
-    coreColor: 0xf59e0b,
+    coreColor: 0xe84c22,
     ringColor: 0xc26c1d,
-    ringSpeed: 0.42,
-    shieldOpacity: 0.075,
-    shieldScale: 1.03,
-    accentIntensity: 3.2,
+    ringSpeed: 0.22,
+    shieldOpacity: 0.05,
+    shieldScale: 1.02,
+    accentIntensity: 3.0,
   },
   storage: {
     coreColor: 0xa78bfa,
     ringColor: 0x7c3aed,
-    ringSpeed: 0.24,
-    shieldOpacity: 0.06,
+    ringSpeed: 0.14,
+    shieldOpacity: 0.04,
     shieldScale: 1.0,
-    accentIntensity: 2.65,
+    accentIntensity: 2.45,
   },
   security: {
     coreColor: 0x32d74b,
     ringColor: 0x22c55e,
-    ringSpeed: 0.2,
-    shieldOpacity: 0.52,
-    shieldScale: 1.1,
-    accentIntensity: 2.85,
+    ringSpeed: 0.12,
+    shieldOpacity: 0.42,
+    shieldScale: 1.06,
+    accentIntensity: 2.65,
   },
 };
 
@@ -105,64 +112,64 @@ interface CamWaypoint {
 
 const CAM_WAYPOINTS: CamWaypoint[] = [
   {
-    /* 0: Hero — centered on (0,0,0) so setViewOffset owns #hero-stage placement */
-    pos: [3.35, 3.64, 5.6],
-    target: [0.0, 0.0, 0.0],
-    fov: 38,
+    /* 0: Hero — full-viewport low-angle architectural shot framing monolith + Z O R depth wordmark */
+    pos: [1.65, 2.45, 6.95],
+    target: [-0.22, 0.34, -0.25],
+    fov: 35,
     explode: 0.0,
-    gridOpacity: 0.85,
-    fogDensity: 0.028,
-    bloomBoost: 1.0,
+    gridOpacity: 0.42,
+    fogDensity: 0.036,
+    bloomBoost: 0.96,
   },
   {
     /* 1: Architecture — low sweeping cutaway across PCB, CPU & GPU die */
-    pos: [-3.1, 2.95, 5.45],
-    target: [0.05, 0.18, 0.0],
-    fov: 42,
-    explode: 0.48,
-    gridOpacity: 0.72,
-    fogDensity: 0.03,
-    bloomBoost: 1.12,
-  },
-  {
-    /* 2: Telemetry & Bench — tight thermal/compute close-up on vapor chamber & fan */
-    pos: [4.25, 2.75, 4.1],
-    target: [0.08, 0.16, -0.22],
-    fov: 36,
-    explode: 0.2,
-    gridOpacity: 0.92,
-    fogDensity: 0.026,
-    bloomBoost: 1.22,
-  },
-  {
-    /* 3: 15 Screens — side-oblique architectural sweep with quieted grid */
-    pos: [-5.1, 2.85, 4.35],
-    target: [-0.08, 0.14, 0.0],
-    fov: 44,
-    explode: 0.28,
-    gridOpacity: 0.56,
-    fogDensity: 0.036,
-    bloomBoost: 0.9,
-  },
-  {
-    /* 4: Security — elevated orbital frame highlighting shield dome & rings */
-    pos: [2.45, 3.05, 7.15],
-    target: [0.0, 0.22, 0.0],
+    pos: [-3.4, 2.55, 5.25],
+    target: [0.05, 0.16, 0.0],
     fov: 40,
-    explode: 0.14,
-    gridOpacity: 0.8,
-    fogDensity: 0.029,
-    bloomBoost: 1.18,
+    explode: 0.52,
+    gridOpacity: 0.34,
+    fogDensity: 0.038,
+    bloomBoost: 1.08,
   },
   {
-    /* 5: Download — calm high-horizon overview framing assembled rig above footer */
-    pos: [0.25, 4.75, 5.85],
-    target: [0.0, 0.06, 0.0],
-    fov: 41,
-    explode: 0.0,
-    gridOpacity: 0.68,
-    fogDensity: 0.031,
+    /* 2: Live Screens Mosaic — calm atmospheric mid-orbit keeping silhouette sculptural behind captures */
+    pos: [4.35, 2.4, 4.4],
+    target: [0.08, 0.12, -0.2],
+    fov: 38,
+    explode: 0.16,
+    gridOpacity: 0.3,
+    fogDensity: 0.044,
+    bloomBoost: 0.92,
+  },
+  {
+    /* 3: Subsystem Atlas & Live Bench — pulled back slightly so dense telemetry cards read effortlessly */
+    pos: [-4.95, 2.95, 5.2],
+    target: [-0.08, 0.12, 0.0],
+    fov: 38,
+    explode: 0.24,
+    gridOpacity: 0.34,
+    fogDensity: 0.044,
     bloomBoost: 0.96,
+  },
+  {
+    /* 4: Security Boundaries — elevated perimeter shot showing optical containment ring */
+    pos: [2.4, 3.2, 7.6],
+    target: [0.0, 0.16, 0.0],
+    fov: 39,
+    explode: 0.1,
+    gridOpacity: 0.32,
+    fogDensity: 0.046,
+    bloomBoost: 0.94,
+  },
+  {
+    /* 5: Release Vault & Manifesto Footer — calm serene high-horizon monument above closing CTA */
+    pos: [0.22, 4.95, 8.85],
+    target: [0.0, 0.05, 0.0],
+    fov: 38,
+    explode: 0.0,
+    gridOpacity: 0.24,
+    fogDensity: 0.052,
+    bloomBoost: 0.82,
   },
 ];
 
@@ -226,6 +233,13 @@ export class SentinelWorld {
   private readonly postDisabledByUrl: boolean;
 
   private readonly rig: HardwareRig;
+  private readonly floorMesh: THREE.Mesh;
+  private readonly contactShadow: THREE.Mesh;
+  private readonly apertureMesh: THREE.Mesh;
+  private readonly apertureLight: THREE.PointLight;
+  private readonly wordmarkGroup: THREE.Group;
+  private readonly wordmarkGlyphs: THREE.Mesh[] = [];
+  private readonly extraTextures: THREE.Texture[] = [];
   private readonly gridMesh: THREE.Mesh;
   private readonly gridUniforms: TelemetryGridUniforms;
   private readonly particles: THREE.Points;
@@ -366,15 +380,15 @@ export class SentinelWorld {
     this.renderer.setPixelRatio(this.getEffectivePixelRatio());
     this.renderer.setSize(width, height, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.14;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.setClearColor(0x07090d, 1);
+    this.renderer.setClearColor(0x05070a, 1);
     this.renderer.domElement.className = 'world-canvas';
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     hostEl.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.fog = new THREE.FogExp2(0x07090d, CAM_WAYPOINTS[0]!.fogDensity);
+    this.fog = new THREE.FogExp2(0x05070a, CAM_WAYPOINTS[0]!.fogDensity);
     this.scene.fog = this.fog;
 
     // Procedural Canvas2D PBR Textures + Custom Dark HDR Studio PMREM
@@ -402,46 +416,114 @@ export class SentinelWorld {
       0.42,
     );
 
-    // Three-point studio lighting + dynamic subsystem point light
-    const ambient = new THREE.AmbientLight(0xcdd9ec, 0.44);
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
-    keyLight.position.set(7, 11, 8);
-    const rimLight = new THREE.DirectionalLight(0x78b2f5, 0.95);
-    rimLight.position.set(-8, 4, -7);
-    this.accentLight = new THREE.PointLight(0x0a84ff, 2.35, 19, 1.5);
-    this.accentLight.position.set(0, 2.1, 0);
-    this.scene.add(ambient, keyLight, rimLight, this.accentLight);
+    // Carved Three-Point Studio Lighting + Warm Thermal Horizon Rim
+    const ambient = new THREE.AmbientLight(0x8899aa, 0.28);
+    const hemi = new THREE.HemisphereLight(0x9fb8cc, 0x05070a, 0.22);
+    const keyLight = new THREE.DirectionalLight(0xf2f6fa, 1.85);
+    keyLight.position.set(6.5, 11.5, 7.5);
+    const rimLight = new THREE.DirectionalLight(0x88bce8, 0.85);
+    rimLight.position.set(-8.5, 4.5, -6.5);
+    this.apertureLight = new THREE.PointLight(0xe84c22, 2.6, 22, 1.6);
+    this.apertureLight.position.set(2.4, 2.2, -5.8);
+    this.accentLight = new THREE.PointLight(0xe84c22, 2.15, 16, 1.6);
+    this.accentLight.position.set(0, 2.0, 0);
+    this.scene.add(ambient, hemi, keyLight, rimLight, this.apertureLight, this.accentLight);
 
     // Hardware Rig with PBR Textures & HDR Studio EnvMap
     this.rig = buildHardwareRig(this.textures, studioEnv.texture);
     this.rig.exhaustPlume.visible = this.effectiveQuality === 'high' || !isNarrow;
     this.scene.add(this.rig.root);
 
-    // Subtle Volumetric Atmospheric Haze Planes behind the rig (Layer 0)
-    this.buildVolumetricHaze();
+    // Grounded Matte Obsidian Optical Bench + Soft Contact Shadow + Fiducial Etchings
+    const floorMat = new THREE.MeshStandardMaterial({
+      color: 0x06080c,
+      roughness: 0.78,
+      metalness: 0.26,
+      envMap: studioEnv.texture,
+      envMapIntensity: 0.45,
+    });
+    this.floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(72, 72, 1, 1), floorMat);
+    this.floorMesh.rotation.x = -Math.PI / 2;
+    this.floorMesh.position.y = -0.5;
+    this.scene.add(this.floorMesh);
 
-    // Infinite GLSL Telemetry Grid Floor
-    const gridPack = createTelemetryGridMaterial(0x0a84ff);
+    const shadowTex = createContactShadowTexture();
+    this.extraTextures.push(shadowTex);
+    this.contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.1, 5.1),
+      new THREE.MeshBasicMaterial({
+        map: shadowTex,
+        transparent: true,
+        opacity: 0.94,
+        depthWrite: false,
+      }),
+    );
+    this.contactShadow.rotation.x = -Math.PI / 2;
+    this.contactShadow.position.y = -0.494;
+    this.scene.add(this.contactShadow);
+
+    const gridPack = createTelemetryGridMaterial(0xe84c22);
     this.gridUniforms = gridPack.uniforms;
-    this.gridMesh = new THREE.Mesh(new THREE.PlaneGeometry(46, 46, 1, 1), gridPack.material);
+    this.gridMesh = new THREE.Mesh(new THREE.PlaneGeometry(24, 24, 1, 1), gridPack.material);
     this.gridMesh.rotation.x = -Math.PI / 2;
-    this.gridMesh.position.y = -1.18;
+    this.gridMesh.position.y = -0.488;
     this.scene.add(this.gridMesh);
 
-    // GLSL Particle Telemetry Field
-    const pCount = isNarrow ? 480 : 1000;
+    // Warm Thermal Optical Aperture Horizon Disc (Kage-style backlit depth contrast)
+    const apertureTex = createApertureDiscTexture();
+    this.extraTextures.push(apertureTex);
+    this.apertureMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.6, 5.6),
+      new THREE.MeshBasicMaterial({
+        map: apertureTex,
+        transparent: true,
+        opacity: 0.8,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    this.apertureMesh.position.set(1.25, 1.55, -7.4);
+    this.scene.add(this.apertureMesh);
+
+    // Monumental Architectural Depth Wordmark ("Z O R") sitting behind the cooling array (clear of right scroll rail)
+    this.wordmarkGroup = new THREE.Group();
+    this.wordmarkGroup.position.set(-0.34, 0.84, -1.82);
+    const wordLetters = ['Z', 'O', 'R'];
+    wordLetters.forEach((ch, idx) => {
+      const tex = createWordmarkGlyphTexture(ch);
+      this.extraTextures.push(tex);
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        opacity: 0.0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const glyph = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 2.16), mat);
+      glyph.position.set((idx - 1) * 1.56, 0, 0);
+      glyph.userData.baseY = 0;
+      this.wordmarkGroup.add(glyph);
+      this.wordmarkGlyphs.push(glyph);
+    });
+    this.scene.add(this.wordmarkGroup);
+
+    // Subtle Volumetric Atmospheric Haze Planes behind the rig
+    this.buildVolumetricHaze();
+
+    // Restrained Atmospheric Micro-Motes (muted bone silver & warm copper ember)
+    const pCount = isNarrow ? 210 : 420;
     const pPos = new Float32Array(pCount * 3);
     const pSize = new Float32Array(pCount);
     const pPhase = new Float32Array(pCount);
     const pColor = new Float32Array(pCount * 3);
-    const palette = [new THREE.Color(0x0a84ff), new THREE.Color(0x64b5f6), new THREE.Color(0x32d74b)];
+    const palette = [new THREE.Color(0xcbd5e1), new THREE.Color(0xe84c22), new THREE.Color(0x94a3b8)];
     for (let i = 0; i < pCount; i += 1) {
-      const r = 2.8 + Math.random() * 8.2;
+      const r = 2.6 + Math.random() * 8.4;
       const theta = Math.random() * TAU;
       pPos[i * 3] = Math.cos(theta) * r;
-      pPos[i * 3 + 1] = (Math.random() - 0.38) * 4.4;
+      pPos[i * 3 + 1] = (Math.random() - 0.12) * 3.8;
       pPos[i * 3 + 2] = Math.sin(theta) * r;
-      pSize[i] = 0.25 + Math.random() * 0.45;
+      pSize[i] = 0.14 + Math.random() * 0.28;
       pPhase[i] = Math.random() * TAU;
       const c = palette[i % palette.length]!;
       pColor[i * 3] = c.r;
@@ -495,9 +577,9 @@ export class SentinelWorld {
 
   private buildVolumetricHaze(): void {
     const hazeSpecs: Array<{ pos: [number, number, number]; scale: [number, number]; opacity: number; color: number }> = [
-      { pos: [-2.4, 0.7, -4.8], scale: [10.5, 6.2], opacity: 0.085, color: 0x0a84ff },
-      { pos: [2.2, 1.0, -5.6], scale: [9.6, 5.8], opacity: 0.07, color: 0x38bdf8 },
-      { pos: [0.0, -0.1, -6.4], scale: [12.0, 6.8], opacity: 0.06, color: 0x1d4ed8 },
+      { pos: [-2.4, 0.8, -5.2], scale: [12.0, 6.4], opacity: 0.075, color: 0x162430 },
+      { pos: [2.2, 1.3, -6.2], scale: [10.4, 5.8], opacity: 0.085, color: 0x3b180e },
+      { pos: [0.0, 0.0, -7.2], scale: [14.0, 7.0], opacity: 0.065, color: 0x0c1720 },
     ];
     for (let i = 0; i < hazeSpecs.length; i += 1) {
       const spec = hazeSpecs[i]!;
@@ -1013,9 +1095,10 @@ export class SentinelWorld {
     this.gridUniforms.uColor.value.setHex(style.coreColor);
     this.particleUniforms.uTint.value.setHex(style.coreColor);
 
+    const cpuAccentHex = this.mode === 'overview' ? 0x38bdf8 : style.coreColor;
     for (const chip of this.rig.cpuCoreMeshes) {
       const mat = chip.material as THREE.MeshStandardMaterial;
-      mat.emissive.setHex(style.coreColor);
+      mat.emissive.setHex(cpuAccentHex);
     }
   }
 
@@ -1248,9 +1331,9 @@ export class SentinelWorld {
 
   private stepAdaptiveGovernor(rawMs: number, elapsedSec: number): void {
     if (this.qualityMode !== 'auto' || this.reducedMotion || elapsedSec <= 2.2) return;
-    if (rawMs <= 0 || rawMs > 250) return;
+    if (rawMs <= 0 || rawMs > 900) return;
 
-    this.perfAccMs += rawMs;
+    this.perfAccMs += Math.min(rawMs, 250);
     this.perfFrameCount += 1;
 
     if (this.perfFrameCount >= 40 || this.perfAccMs > 900) {
@@ -1454,13 +1537,13 @@ export class SentinelWorld {
     const gpuNorm = this.telemetry.dgpuSleep ? 0.03 : clamp(this.telemetry.gpuPercent / 100, 0.05, 1);
     const thermNorm = clamp((this.telemetry.gpuTempC - 40) / 48, 0, 1);
 
-    // Update 16 CPU cores individually
+    // Update 16 CPU cores individually with restrained satin-silicon rim glow
     this.rig.cpuCoreMeshes.forEach((chip, idx) => {
       const mat = chip.material as THREE.MeshStandardMaterial;
       const spreadVal = (this.telemetry.coreSpread[idx % this.telemetry.coreSpread.length] ?? 15) / 100;
-      const pulse = this.reducedMotion ? 0.65 : 0.65 + 0.35 * Math.sin(t * (2.2 + cpuNorm * 4.0) + idx * 0.55);
-      mat.emissiveIntensity = 0.28 + spreadVal * 1.35 * pulse;
-      chip.scale.y = 0.85 + spreadVal * 0.45;
+      const pulse = this.reducedMotion ? 0.65 : 0.65 + 0.35 * Math.sin(t * (2.0 + cpuNorm * 3.8) + idx * 0.55);
+      mat.emissiveIntensity = 0.05 + spreadVal * 0.34 * pulse;
+      chip.scale.y = 0.92 + spreadVal * 0.25;
     });
 
     // GPU lithography shader & D3cold sleep
@@ -1498,14 +1581,14 @@ export class SentinelWorld {
       this.rig.scanBeamMesh.position.y = 0.16 + this.currentExplode * 0.32;
     }
 
-    // Copper heatpipe thermal warmth
-    this.rig.heatpipeMat.emissive.setRGB(0.24 + thermNorm * 0.65, 0.08 + thermNorm * 0.22, 0.02);
-    this.rig.heatpipeMat.emissiveIntensity = 0.28 + thermNorm * 1.1;
+    // Copper heatpipe subtle brushed metallic thermal sheen
+    this.rig.heatpipeMat.emissive.setRGB(0.14 + thermNorm * 0.36, 0.04 + thermNorm * 0.12, 0.01);
+    this.rig.heatpipeMat.emissiveIntensity = 0.06 + thermNorm * 0.42;
 
     // NVMe & WLAN & Battery activity LEDs
-    this.rig.nvmeBarMat.emissiveIntensity = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 3.8));
-    this.rig.wlanLedMat.emissiveIntensity = 0.45 + 0.55 * (0.5 + 0.5 * Math.cos(t * 2.9));
-    this.rig.batteryLedMat.emissiveIntensity = this.telemetry.dgpuSleep ? 0.95 : 0.55;
+    this.rig.nvmeBarMat.emissiveIntensity = 0.38 + 0.42 * (0.5 + 0.5 * Math.sin(t * 3.8));
+    this.rig.wlanLedMat.emissiveIntensity = 0.38 + 0.42 * (0.5 + 0.5 * Math.cos(t * 2.9));
+    this.rig.batteryLedMat.emissiveIntensity = this.telemetry.dgpuSleep ? 0.72 : 0.44;
 
     // Spinning axial fan + thermal exhaust plume proportional to fanRpmRatio & temperature
     if (!this.reducedMotion) {
@@ -1513,8 +1596,9 @@ export class SentinelWorld {
       this.rig.fanRotor.rotation.y = -this.fanAngle;
 
       this.rig.rings[0]!.rotation.z = t * style.ringSpeed;
-      this.rig.rings[1]!.rotation.z = -t * style.ringSpeed * 0.68;
-      this.rig.rings[2]!.rotation.z = t * style.ringSpeed * 0.42;
+      if (this.rig.rings[1]) {
+        this.rig.rings[1].rotation.z = -t * style.ringSpeed * 0.68;
+      }
 
       if (this.rig.exhaustPlume.visible) {
         const pos = this.rig.exhaustPositions;
@@ -1542,14 +1626,13 @@ export class SentinelWorld {
     const goalShieldOp = this.activeSubsystem === 'shield' ? 0.62 : style.shieldOpacity;
     this.rig.shieldUniforms.uOpacity.value = curShieldOp + (goalShieldOp - curShieldOp) * damp;
 
-    // Volumetric Atmospheric Haze Drift & Mode Tint
+    // Volumetric Atmospheric Haze Drift (deep charcoal slate + warm copper horizon)
     for (const haze of this.hazePlanes) {
       if (!this.reducedMotion) {
         haze.mesh.position.x = haze.basePos.x + Math.sin(t * 0.16 + haze.phase) * 0.28;
         haze.mesh.position.y = haze.basePos.y + Math.cos(t * 0.12 + haze.phase) * 0.16;
       }
-      haze.mat.color.setHex(style.coreColor);
-      haze.mat.opacity = haze.baseOpacity * (this.inspectMode ? 0.75 : 1.0);
+      haze.mat.opacity = haze.baseOpacity * (this.inspectMode ? 0.62 : 1.0);
     }
 
     // Interactive Hover / Focus Halo Ring on 3D Hardware
@@ -1568,12 +1651,31 @@ export class SentinelWorld {
       this.rig.focusHaloMat.opacity += (0 - this.rig.focusHaloMat.opacity) * damp;
     }
 
-    // Telemetry Grid & Particle uniforms
+    // Telemetry Grid & Particle uniforms + Monumental Hero Wordmark + Horizon Aperture
     this.gridUniforms.uTime.value = t;
-    this.gridUniforms.uPulseStrength.value = wp.gridOpacity * (0.6 + cpuNorm * 0.5);
+    this.gridUniforms.uPulseStrength.value = wp.gridOpacity * (0.45 + cpuNorm * 0.45);
     this.particleUniforms.uTime.value = t;
-    this.particleUniforms.uSpeed.value = 0.65 + cpuNorm * 1.1;
-    this.particles.rotation.y = t * 0.022 + this.scrollProgress * 0.85;
+    this.particleUniforms.uSpeed.value = 0.45 + cpuNorm * 0.85;
+    this.particles.rotation.y = t * 0.016 + this.scrollProgress * 0.65;
+
+    this.apertureMesh.quaternion.copy(this.camera.quaternion);
+    const apMat = this.apertureMesh.material as THREE.MeshBasicMaterial;
+    const vaultDim = 1 - smoothstep(3.2, 4.9, this.smoothActFloat) * 0.45;
+    apMat.opacity = (this.inspectMode ? 0.42 : 0.78 * vaultDim) * (0.92 + 0.08 * Math.sin(t * 0.7));
+    this.apertureLight.intensity = ((this.mode === 'thermal' ? 3.0 : 2.2) + thermNorm * 0.95) * (0.72 + 0.28 * vaultDim);
+
+    const wordFade = this.inspectMode ? 0 : 1 - smoothstep(0.06, 0.72, this.smoothActFloat);
+    const wordIntro = immediate || this.reducedMotion ? 1 : clamp((t - 0.05) / 1.15, 0, 1);
+    const easedWordIntro = 1 - Math.pow(1 - wordIntro, 3);
+    this.wordmarkGroup.lookAt(this.camera.position.x, this.wordmarkGroup.position.y, this.camera.position.z);
+    this.wordmarkGlyphs.forEach((glyph, idx) => {
+      const m = glyph.material as THREE.MeshBasicMaterial;
+      const staggered = immediate || this.reducedMotion ? 1 : clamp((wordIntro - idx * 0.12) / 0.7, 0, 1);
+      const easeStagger = 1 - Math.pow(1 - staggered, 3);
+      glyph.position.y = (glyph.userData.baseY as number) - (1 - easeStagger) * 1.45;
+      m.opacity = easeStagger * easedWordIntro * wordFade * 0.68;
+      glyph.visible = m.opacity > 0.008;
+    });
 
     // Camera-Space Pointer Telemetry Wisps
     if (this.isFinePointer) {
@@ -1720,8 +1822,14 @@ export class SentinelWorld {
         computedFitDist *= 0.9;
       }
     } else if (w < 768) {
-      const pxPerUnitMax = (w * 0.84) / 4.8;
+      const heroBias = 1 - smoothstep(0.0, 0.75, this.smoothActFloat);
+      desiredOffY = h > 540 ? -h * 0.085 * heroBias : 0;
+      const pxPerUnitMax = (w * 0.78) / 5.4;
       computedFitDist = h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax));
+    } else {
+      const heroBias = 1 - smoothstep(0.0, 0.85, this.smoothActFloat);
+      desiredOffX = (w > 1080 ? -w * 0.145 : w > 960 ? -w * 0.115 : -w * 0.04) * heroBias;
+      desiredOffY = (h > 540 ? h * 0.035 : 0) * heroBias;
     }
 
     return { desiredOffX, desiredOffY, computedFitDist };
@@ -1744,6 +1852,9 @@ export class SentinelWorld {
       }
     });
 
+    for (const tex of this.extraTextures) {
+      tex.dispose();
+    }
     this.postPipeline?.dispose();
     this.textures.dispose();
     this.envRT.dispose();
