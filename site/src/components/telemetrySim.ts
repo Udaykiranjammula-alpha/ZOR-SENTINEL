@@ -69,15 +69,15 @@ export function mountTelemetrySimulator(
             <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0" />
           </linearGradient>
         </defs>
-        <line x1="0" y1="14" x2="420" y2="14" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 4" />
-        <line x1="0" y1="50" x2="420" y2="50" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 4" />
-        <line x1="0" y1="86" x2="420" y2="86" stroke="rgba(255,255,255,0.06)" stroke-dasharray="3 4" />
-        <text x="4" y="11" fill="rgba(163,169,184,0.55)" font-size="8.5" font-family="monospace">100</text>
-        <text x="4" y="47" fill="rgba(163,169,184,0.55)" font-size="8.5" font-family="monospace">50</text>
-        <text x="4" y="83" fill="rgba(163,169,184,0.55)" font-size="8.5" font-family="monospace">0</text>
+        <line x1="0" y1="14" x2="420" y2="14" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 4" />
+        <line x1="0" y1="50" x2="420" y2="50" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 4" />
+        <line x1="0" y1="86" x2="420" y2="86" stroke="rgba(255,255,255,0.08)" stroke-dasharray="2 4" />
+        <text x="4" y="11" fill="rgba(154,165,184,0.62)" font-size="8.5" font-family="monospace">100</text>
+        <text x="4" y="47" fill="rgba(154,165,184,0.62)" font-size="8.5" font-family="monospace">50</text>
+        <text x="4" y="83" fill="rgba(154,165,184,0.62)" font-size="8.5" font-family="monospace">0</text>
         <path id="sim-cpu-area" fill="url(#cpuAreaGrad)" d="" />
-        <path id="sim-cpu-line" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="" />
-        <path id="sim-temp-line" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="" />
+        <path id="sim-cpu-line" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="" />
+        <path id="sim-temp-line" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="" />
       </svg>
     </div>
 

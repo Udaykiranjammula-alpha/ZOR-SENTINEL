@@ -28,6 +28,7 @@ import {
   createElement,
 } from 'lucide';
 import {
+  ACT_CHAPTERS,
   APP_SCREENS,
   BENCHMARK_METRICS,
   CORE_FEATURES,
@@ -44,7 +45,7 @@ import {
   type SubsystemId,
 } from './data/content';
 import { mountTelemetrySimulator } from './components/telemetrySim';
-import { SentinelWorld, type HotspotProjection, type QualityTier } from './three/SentinelWorld';
+import { SentinelWorld, type HotspotProjection, type QualityMode } from './three/SentinelWorld';
 
 const MODE_LABELS: Record<SentinelMode, { label: string; status: string }> = {
   overview: { label: 'Overview', status: 'Telemetry Core · 1s WebSocket Stream' },
@@ -54,14 +55,159 @@ const MODE_LABELS: Record<SentinelMode, { label: string; status: string }> = {
   security: { label: 'Shield', status: 'Boundary · 127.0.0.1 + Argon2id + Tailscale' },
 };
 
-const ACTS: Array<{ id: string; code: string; label: string }> = [
-  { id: 'top', code: '01', label: 'Core' },
-  { id: 'architecture', code: '02', label: 'Engine' },
-  { id: 'telemetry', code: '03', label: 'Bench' },
-  { id: 'gallery', code: '04', label: 'Screens' },
-  { id: 'security', code: '05', label: 'Shield' },
-  { id: 'download', code: '06', label: 'Vault' },
-];
+const PIN_LABELS_DESKTOP: Record<SubsystemId, string> = {
+  cpu: 'CPU',
+  gpu: 'GPU',
+  nvme: 'NVME',
+  thermals: 'THERMALS',
+  network: 'NETWORK',
+  shield: 'SHIELD',
+};
+
+const PIN_LABELS_COMPACT: Record<SubsystemId, string> = {
+  cpu: 'CPU',
+  gpu: 'GPU',
+  nvme: 'NVME',
+  thermals: 'THERM',
+  network: 'WLAN',
+  shield: 'SHIELD',
+};
+
+function renderChapterHead(actIndex: number): string {
+  const ch = ACT_CHAPTERS[actIndex];
+  if (!ch) return '';
+  return `
+    <div class="sec-head" aria-hidden="true">
+      <span class="sec-index">${ch.code} · ${ch.label}</span>
+      <span class="sec-rule"></span>
+      <span class="sec-tag">${ch.kickerTag}</span>
+    </div>
+  `;
+}
+
+function splitTextIntoWordMasks(node: Node, wordCounter: { value: number }): DocumentFragment | null {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const raw = node.textContent ?? '';
+    if (!raw) return null;
+    const frag = document.createDocumentFragment();
+    const parts = raw.split(/(\s+)/);
+    for (const part of parts) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) {
+        frag.appendChild(document.createTextNode(part));
+      } else {
+        const mask = document.createElement('span');
+        mask.className = 'word-mask';
+        const word = document.createElement('span');
+        word.className = 'word';
+        word.setAttribute('aria-hidden', 'true');
+        word.style.setProperty('--word-delay', `${Math.min(260, wordCounter.value * 36)}ms`);
+        word.textContent = part;
+        mask.appendChild(word);
+        frag.appendChild(mask);
+        wordCounter.value += 1;
+      }
+    }
+    return frag;
+  }
+
+  if (node.nodeType === Node.ELEMENT_NODE) {
+    const elem = node as HTMLElement;
+    const clone = elem.cloneNode(false) as HTMLElement;
+    Array.from(elem.childNodes).forEach((child) => {
+      const childFrag = splitTextIntoWordMasks(child, wordCounter);
+      if (childFrag) clone.appendChild(childFrag);
+    });
+    const frag = document.createDocumentFragment();
+    frag.appendChild(clone);
+    return frag;
+  }
+
+  return null;
+}
+
+function initWordReveals(
+  root: HTMLElement,
+  immediateAll: boolean,
+): {
+  revealVisible: () => void;
+  revealWithin: (container: Element | null) => void;
+} {
+  const headings = Array.from(root.querySelectorAll<HTMLElement>('.word-reveal'));
+  if (headings.length === 0) {
+    return {
+      revealVisible: () => undefined,
+      revealWithin: () => undefined,
+    };
+  }
+
+  headings.forEach((heading) => {
+    if (heading.dataset.wordRevealReady === 'true') return;
+    const fullText = (heading.textContent ?? '').replace(/\s+/g, ' ').trim();
+    heading.setAttribute('aria-label', fullText);
+
+    const counter = { value: 0 };
+    const frag = document.createDocumentFragment();
+    Array.from(heading.childNodes).forEach((child) => {
+      const built = splitTextIntoWordMasks(child, counter);
+      if (built) frag.appendChild(built);
+    });
+
+    heading.textContent = '';
+    heading.appendChild(frag);
+    heading.dataset.wordRevealReady = 'true';
+  });
+
+  if (immediateAll || !('IntersectionObserver' in window)) {
+    headings.forEach((h) => h.classList.add('rv-in'));
+    return {
+      revealVisible: () => undefined,
+      revealWithin: () => undefined,
+    };
+  }
+
+  const observer = new IntersectionObserver(
+    (entries, io) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        entry.target.classList.add('rv-in');
+        io.unobserve(entry.target);
+      }
+    },
+    { rootMargin: '120px 0px 40px 0px', threshold: 0.01 },
+  );
+
+  headings.forEach((heading) => {
+    if (heading.closest('section[data-act="0"]')) {
+      heading.classList.add('rv-in');
+    } else {
+      observer.observe(heading);
+    }
+  });
+
+  const revealVisible = () => {
+    const thresholdY = (window.innerHeight || 900) * 0.96;
+    for (const heading of headings) {
+      if (heading.classList.contains('rv-in')) continue;
+      if (heading.getBoundingClientRect().top <= thresholdY) {
+        heading.classList.add('rv-in');
+        observer.unobserve(heading);
+      }
+    }
+  };
+
+  const revealWithin = (container: Element | null) => {
+    if (!container) return;
+    for (const heading of headings) {
+      if (container.contains(heading) && !heading.classList.contains('rv-in')) {
+        heading.classList.add('rv-in');
+        observer.unobserve(heading);
+      }
+    }
+  };
+
+  return { revealVisible, revealWithin };
+}
 
 function renderIconSvg(name: FeatureSpec['icon']): SVGElement {
   const iconMap = {
@@ -146,8 +292,54 @@ function buildApp(): void {
   const root = document.getElementById('app');
   if (!root) return;
 
+  const syncViewportWidthVar = () => {
+    const w = document.documentElement.clientWidth || window.innerWidth;
+    document.documentElement.style.setProperty('--vw', `${w}px`);
+  };
+  syncViewportWidthVar();
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const noglParam = urlParams.get('nogl') === '1';
+  const shotRaw = urlParams.get('shot');
+  const shotIndex =
+    shotRaw !== null && /^-?\d+$/.test(shotRaw.trim())
+      ? Math.max(0, Math.min(5, Number(shotRaw.trim())))
+      : null;
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+  const preloaderEl = document.getElementById('preloader');
+  const preBarFill = document.getElementById('pre-bar-fill');
+  const prePct = document.getElementById('pre-pct');
+  let preloaderDismissed = false;
+  let preloaderFailsafeTimer: number | undefined;
+
+  const setPreloaderProgress = (pct: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+    if (preBarFill) preBarFill.style.width = `${clamped}%`;
+    if (prePct) prePct.textContent = `${clamped}%`;
+  };
+
+  const dismissPreloader = (immediate = false) => {
+    if (preloaderDismissed) return;
+    preloaderDismissed = true;
+    if (preloaderFailsafeTimer !== undefined) {
+      window.clearTimeout(preloaderFailsafeTimer);
+      preloaderFailsafeTimer = undefined;
+    }
+    setPreloaderProgress(100);
+    if (!preloaderEl) return;
+    if (immediate) {
+      preloaderEl.style.transition = 'none';
+    }
+    preloaderEl.classList.add('done');
+  };
+
+  setPreloaderProgress(42);
+  preloaderFailsafeTimer = window.setTimeout(() => dismissPreloader(false), 580);
+
   root.innerHTML = `
     <div id="world-host" class="world-host"></div>
+    <div class="site-vignette" aria-hidden="true"></div>
     <div id="hotspot-layer" class="hotspot-layer" aria-hidden="false"></div>
 
     <div id="inspect-hud" class="inspect-hud" role="dialog" aria-modal="true" aria-label="Full-screen 3D hardware inspector">
@@ -246,7 +438,7 @@ function buildApp(): void {
                 <span class="eyebrow-dot" aria-hidden="true"></span>
                 <span>Windows 10 / 11 x64 · Open Source MIT · Zero AI Bloat</span>
               </div>
-              <h1 class="hero-title">
+              <h1 class="hero-title word-reveal">
                 Precision hardware telemetry, <span class="hero-title-accent">rendered in full 3D.</span>
               </h1>
               <p class="hero-sub">
@@ -310,10 +502,11 @@ function buildApp(): void {
 
         <section class="band" id="architecture" data-act="1">
           <div class="container">
+            ${renderChapterHead(1)}
             <div class="section-head">
               <div>
-                <span class="section-kicker">02 · KERNEL-LEVEL ENGINE</span>
-                <h2 class="section-title">Engineered from Windows kernel APIs up</h2>
+                <span class="section-kicker">KERNEL-LEVEL TELEMETRY</span>
+                <h2 class="section-title word-reveal">Engineered from Windows kernel APIs up</h2>
                 <p class="section-desc">
                   Click any subsystem below to inspect its exact Win32, PDH, DXGI, NVML, IOCTL, or LibreHardwareMonitor architecture and focus the live 3D hardware model.
                 </p>
@@ -341,10 +534,11 @@ function buildApp(): void {
 
         <section class="band" id="telemetry" data-act="2">
           <div class="container">
+            ${renderChapterHead(2)}
             <div class="section-head">
               <div>
-                <span class="section-kicker">03 · VERIFIED TELEMETRY & BENCHMARKS</span>
-                <h2 class="section-title">Sub-1% overhead, measured on real hardware</h2>
+                <span class="section-kicker">VERIFIED TELEMETRY & BENCHMARKS</span>
+                <h2 class="section-title word-reveal">Sub-1% overhead, measured on real hardware</h2>
                 <p class="section-desc">
                   Switch workload profiles below to drive both the simulated 16-thread telemetry console and the live 3D hardware rig's silicon dies, heatpipes, and axial cooling fan.
                 </p>
@@ -373,10 +567,11 @@ function buildApp(): void {
 
         <section class="band" id="gallery" data-act="3">
           <div class="container">
+            ${renderChapterHead(3)}
             <div class="section-head">
               <div>
-                <span class="section-kicker">04 · 15 NATIVE SCREENS</span>
-                <h2 class="section-title">Real Windows 11 captures in Light and Dark</h2>
+                <span class="section-kicker">15 NATIVE SCREENS</span>
+                <h2 class="section-title word-reveal">Real Windows 11 captures in Light and Dark</h2>
                 <p class="section-desc">
                   Captured straight from ZOR Sentinel running on Windows 11. Click any screen capture to open full-resolution inspection, or browse all 15 routes below.
                 </p>
@@ -408,10 +603,11 @@ function buildApp(): void {
 
         <section class="band" id="security" data-act="4">
           <div class="container">
+            ${renderChapterHead(4)}
             <div class="section-head">
               <div>
-                <span class="section-kicker">05 · ZERO-CLOUD SECURITY & PORTABILITY</span>
-                <h2 class="section-title">Local-first defense with honest hardware boundaries</h2>
+                <span class="section-kicker">ZERO-CLOUD SECURITY & PORTABILITY</span>
+                <h2 class="section-title word-reveal">Local-first defense with honest hardware boundaries</h2>
                 <p class="section-desc">
                   No LLMs, no external telemetry beacons, no silent assumptions. Unsupported or HVCI/Ring0-gated sensors report <code>null</code> (<code>—</code>) transparently.
                 </p>
@@ -430,10 +626,11 @@ function buildApp(): void {
 
         <section class="band" id="download" data-act="5">
           <div class="container">
+            ${renderChapterHead(5)}
             <div class="section-head">
               <div>
-                <span class="section-kicker">06 · RELEASE VAULT</span>
-                <h2 class="section-title">Download & run on any Windows 10/11 laptop</h2>
+                <span class="section-kicker">RELEASE VAULT</span>
+                <h2 class="section-title word-reveal">Download & run on any Windows 10/11 laptop</h2>
                 <p class="section-desc">
                   Self-contained portable Windows x64 bundle (embedded Python 3.12.5 + pre-built UI + ZorTray.exe) or clone and build directly from source.
                 </p>
@@ -566,7 +763,16 @@ function buildApp(): void {
   let world: SentinelWorld | null = null;
 
   const pinElements = new Map<SubsystemId, HTMLButtonElement>();
+  const pinLabelElements = new Map<SubsystemId, HTMLSpanElement>();
   const subsystemOrder: SubsystemId[] = ['cpu', 'gpu', 'nvme', 'thermals', 'network', 'shield'];
+
+  const syncPinLabels = () => {
+    const compact = window.innerWidth <= 640;
+    const table = compact ? PIN_LABELS_COMPACT : PIN_LABELS_DESKTOP;
+    pinLabelElements.forEach((span, id) => {
+      span.textContent = table[id];
+    });
+  };
 
   const setWebglControlsEnabled = (enabled: boolean) => {
     webglAvailable = enabled;
@@ -612,7 +818,8 @@ function buildApp(): void {
       pin.setAttribute('aria-label', `Inspect ${spec.title}`);
       pin.style.setProperty('--pin-color', spec.accentHex);
       const dot = el('i');
-      const label = el('span', undefined, id.toUpperCase());
+      const compact = window.innerWidth <= 640;
+      const label = el('span', undefined, (compact ? PIN_LABELS_COMPACT : PIN_LABELS_DESKTOP)[id]);
       pin.append(dot, label);
       pin.addEventListener('pointerenter', () => {
         world?.setHoverPaused(true, true);
@@ -628,6 +835,7 @@ function buildApp(): void {
       });
       hotspotLayer.appendChild(pin);
       pinElements.set(id, pin);
+      pinLabelElements.set(id, label);
     });
   }
 
@@ -984,43 +1192,59 @@ function buildApp(): void {
 
   // Mount Full-Viewport Three.js World with Safe Fallback
   if (worldHost) {
-    try {
-      world = new SentinelWorld(worldHost, {
-        onSelectSubsystem: (id) => {
-          selectSubsystem(id, inspectMode ? 'lab' : 'hero', false);
-        },
-        onHoverSubsystem: (id) => {
-          hoveredSubsystem = id;
-          pinElements.forEach((pin, key) => pin.classList.toggle('hovered', key === id));
-          updateStatusReadout();
-        },
-        onHotspotsProjected: updatePinPositions,
-        onContextLost: () => {
-          worldHost.className = 'world-fallback';
-          setWebglControlsEnabled(false);
-          if (inspectMode) setInspectMode(false);
-          if (stageStatus) stageStatus.textContent = '2D Architectural Fallback (WebGL Context Lost)';
-        },
-        onContextRestored: () => {
-          worldHost.className = 'world-host';
-          setWebglControlsEnabled(true);
-          updateStatusReadout();
-        },
-      });
-      world.attachStageElement(heroStage);
-      world.attachHudElements({
-        stageTop: document.getElementById('stage-top-bar'),
-        stageBottom: document.getElementById('stage-bottom-hud'),
-        inspectTop: document.querySelector<HTMLElement>('.inspect-topbar'),
-        inspectBottom: document.querySelector<HTMLElement>('.inspect-bottom'),
-        inspectCard: document.getElementById('inspect-sub-card'),
-        inspectRight: document.getElementById('inspect-bottom-right'),
-      });
-    } catch {
+    if (noglParam) {
       worldHost.className = 'world-fallback';
       setWebglControlsEnabled(false);
-      if (stageStatus) stageStatus.textContent = '2D Architectural View (WebGL Unavailable)';
+      if (stageStatus) stageStatus.textContent = '2D Architectural View (WebGL Disabled)';
+      dismissPreloader(true);
+    } else {
+      try {
+        world = new SentinelWorld(worldHost, {
+          onSelectSubsystem: (id) => {
+            selectSubsystem(id, inspectMode ? 'lab' : 'hero', false);
+          },
+          onHoverSubsystem: (id) => {
+            hoveredSubsystem = id;
+            pinElements.forEach((pin, key) => pin.classList.toggle('hovered', key === id));
+            updateStatusReadout();
+          },
+          onHotspotsProjected: updatePinPositions,
+          onContextLost: () => {
+            worldHost.className = 'world-fallback';
+            setWebglControlsEnabled(false);
+            if (inspectMode) setInspectMode(false);
+            if (stageStatus) stageStatus.textContent = '2D Architectural Fallback (WebGL Context Lost)';
+          },
+          onContextRestored: () => {
+            worldHost.className = 'world-host';
+            setWebglControlsEnabled(true);
+            updateStatusReadout();
+          },
+        });
+        world.attachStageElement(heroStage);
+        world.attachHudElements({
+          stageTop: document.getElementById('stage-top-bar'),
+          stageBottom: document.getElementById('stage-bottom-hud'),
+          inspectTop: document.querySelector<HTMLElement>('.inspect-topbar'),
+          inspectBottom: document.querySelector<HTMLElement>('.inspect-bottom'),
+          inspectCard: document.getElementById('inspect-sub-card'),
+          inspectRight: document.getElementById('inspect-bottom-right'),
+        });
+        setPreloaderProgress(100);
+        if (reducedMotion || shotIndex !== null) {
+          dismissPreloader(true);
+        } else {
+          window.requestAnimationFrame(() => dismissPreloader(false));
+        }
+      } catch {
+        worldHost.className = 'world-fallback';
+        setWebglControlsEnabled(false);
+        if (stageStatus) stageStatus.textContent = '2D Architectural View (WebGL Unavailable)';
+        dismissPreloader(true);
+      }
     }
+  } else {
+    dismissPreloader(true);
   }
 
   (Object.keys(MODE_LABELS) as SentinelMode[]).forEach((modeKey) => {
@@ -1257,13 +1481,19 @@ function buildApp(): void {
   document.getElementById('stage-reset-btn')?.addEventListener('click', resetAllCamera);
   document.getElementById('inspect-reset-btn')?.addEventListener('click', resetAllCamera);
 
-  // Quality Toggle
+  // Quality Selector Cycling (Auto -> High -> Eco -> Auto)
   const qualityBtn = document.getElementById('inspect-quality-btn');
+  const syncQualityButtonLabel = (mode: QualityMode) => {
+    if (!qualityBtn) return;
+    qualityBtn.textContent = `Quality: ${mode === 'auto' ? 'Auto' : mode === 'high' ? 'High' : 'Eco'}`;
+  };
+  syncQualityButtonLabel(world?.getQualityMode() ?? 'auto');
   qualityBtn?.addEventListener('click', () => {
     if (!world) return;
-    const next: QualityTier = world.getQuality() === 'high' ? 'eco' : 'high';
-    world.setQuality(next);
-    qualityBtn.textContent = `Quality: ${next === 'high' ? 'High' : 'Eco'}`;
+    const cur = world.getQualityMode();
+    const next: QualityMode = cur === 'auto' ? 'high' : cur === 'high' ? 'eco' : 'auto';
+    world.setQualityMode(next);
+    syncQualityButtonLabel(next);
   });
 
   // =========================================================
@@ -1293,11 +1523,16 @@ function buildApp(): void {
     }
   });
   window.addEventListener('resize', () => {
+    syncViewportWidthVar();
+    syncPinLabels();
     if (window.innerWidth > 960) closeMobileDrawer();
     if (inspectMode) {
       setInspectCardCollapsed(window.innerWidth <= 960 || window.innerHeight <= 600);
     }
   });
+
+  // Initialize word reveals early so handleScroll & anchor navigation can reveal headings deterministically
+  const wordReveals = initWordReveals(root, reducedMotion || shotIndex !== null);
 
   // =========================================================
   // Smooth Scroll Act Choreography, Progress & Nav Highlight
@@ -1305,18 +1540,29 @@ function buildApp(): void {
   const actRail = document.getElementById('act-rail');
   const actButtons: HTMLButtonElement[] = [];
   if (actRail) {
-    ACTS.forEach((act, idx) => {
+    ACT_CHAPTERS.forEach((act, idx) => {
       const btn = el('button', `act-dot${idx === 0 ? ' active' : ''}`);
       btn.type = 'button';
       btn.setAttribute('aria-label', `Jump to ${act.label}`);
       btn.append(el('span', 'tnum', `${act.code} ${act.label}`), el('i'));
       btn.addEventListener('click', () => {
-        document.getElementById(act.id)?.scrollIntoView({ behavior: 'smooth' });
+        const targetEl = document.getElementById(act.id);
+        wordReveals.revealWithin(targetEl);
+        targetEl?.scrollIntoView({ behavior: 'smooth' });
       });
       actRail.appendChild(btn);
       actButtons.push(btn);
     });
   }
+
+  root.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach((anchor) => {
+    anchor.addEventListener('click', () => {
+      const id = anchor.getAttribute('href')?.slice(1);
+      if (id) {
+        wordReveals.revealWithin(document.getElementById(id));
+      }
+    });
+  });
 
   const navLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('#nav-links a'));
   const sectionEls = Array.from(document.querySelectorAll<HTMLElement>('section[data-act]'));
@@ -1370,6 +1616,7 @@ function buildApp(): void {
       link.classList.toggle('active', Boolean(activeSectionId && targetHash === activeSectionId));
     });
 
+    wordReveals.revealVisible();
     world?.setScrollState(progress, actFloat);
   };
   window.addEventListener('scroll', handleScroll, { passive: true });
@@ -1667,6 +1914,31 @@ function buildApp(): void {
   };
   wireCopy(copyCodeBtn, () => QUICKSTART_TABS[activeTab].code, 'Copy Script');
   wireCopy(copyShaBtn, () => document.getElementById('dl-sha')?.textContent ?? DEFAULT_RELEASE.sha256, 'Copy SHA');
+
+  // Deterministic ?shot=<0..5> Framing (with layout-settled rAF re-apply)
+  if (shotIndex !== null) {
+    const applyShotJump = () => {
+      const targetSection = sectionEls[shotIndex];
+      if (!targetSection) return;
+      const prevBehavior = document.documentElement.style.scrollBehavior;
+      document.documentElement.style.scrollBehavior = 'auto';
+      const top =
+        shotIndex === 0
+          ? 0
+          : Math.max(0, Math.round(window.scrollY + targetSection.getBoundingClientRect().top - 62));
+      window.scrollTo({ top, behavior: 'instant' as ScrollBehavior });
+      document.documentElement.scrollTop = top;
+      handleScroll();
+      world?.forceFrameSync();
+      document.documentElement.style.scrollBehavior = prevBehavior;
+    };
+
+    applyShotJump();
+    window.requestAnimationFrame(() => {
+      applyShotJump();
+    });
+    dismissPreloader(true);
+  }
 
   // Hydrate latest release info dynamically from GitHub Releases API
   void hydrateLatestRelease();

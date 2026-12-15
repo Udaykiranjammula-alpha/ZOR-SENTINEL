@@ -20,6 +20,22 @@ export type SubsystemId = 'cpu' | 'gpu' | 'nvme' | 'thermals' | 'network' | 'shi
 export type SentinelMode = 'overview' | 'compute' | 'thermal' | 'storage' | 'security';
 export type ScreenGroup = 'Overview' | 'Hardware' | 'Activity' | 'Operations';
 
+export interface ActChapterSpec {
+  id: string;
+  code: string;
+  label: string;
+  kickerTag: string;
+}
+
+export const ACT_CHAPTERS: ActChapterSpec[] = [
+  { id: 'top', code: '01', label: 'Core', kickerTag: 'WIN32 / PDH' },
+  { id: 'architecture', code: '02', label: 'Engine', kickerTag: '6 COLLECTORS' },
+  { id: 'telemetry', code: '03', label: 'Bench', kickerTag: '0.468% CPU' },
+  { id: 'gallery', code: '04', label: 'Screens', kickerTag: '15 ROUTES' },
+  { id: 'security', code: '05', label: 'Shield', kickerTag: '127.0.0.1' },
+  { id: 'download', code: '06', label: 'Vault', kickerTag: 'PORTABLE X64' },
+];
+
 export interface SubsystemSpec {
   id: SubsystemId;
   code: string;
