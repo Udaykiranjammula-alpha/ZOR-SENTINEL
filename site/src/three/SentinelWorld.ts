@@ -112,7 +112,9 @@ export class SentinelWorld {
   private stageBottomEl: HTMLElement | null = null;
   private inspectTopEl: HTMLElement | null = null;
   private inspectBottomEl: HTMLElement | null = null;
+  private inspectCardEl: HTMLElement | null = null;
   private inspectRightEl: HTMLElement | null = null;
+  private hasSnappedInitialStage = false;
   private readonly callbacks: WorldCallbacks;
 
   private readonly renderer: THREE.WebGLRenderer;
@@ -328,6 +330,7 @@ export class SentinelWorld {
       window.removeEventListener('pointercancel', onUp);
     });
 
+    this.snapInitialStageFraming();
     if (this.reducedMotion) {
       this.renderFrame(performance.now());
     }
@@ -338,14 +341,31 @@ export class SentinelWorld {
     stageBottom?: HTMLElement | null;
     inspectTop?: HTMLElement | null;
     inspectBottom?: HTMLElement | null;
+    inspectCard?: HTMLElement | null;
     inspectRight?: HTMLElement | null;
   }): void {
     this.stageTopEl = els.stageTop ?? null;
     this.stageBottomEl = els.stageBottom ?? null;
     this.inspectTopEl = els.inspectTop ?? null;
     this.inspectBottomEl = els.inspectBottom ?? null;
+    this.inspectCardEl = els.inspectCard ?? null;
     this.inspectRightEl = els.inspectRight ?? null;
+    this.snapInitialStageFraming();
     if (this.reducedMotion) {
+      this.renderFrame(performance.now());
+    }
+  }
+
+  private snapInitialStageFraming(): void {
+    if (this.hasSnappedInitialStage || this.inspectMode || !this.stageTargetEl || this.disposed || this.contextLost) return;
+    const w = Math.max(window.innerWidth, 320);
+    const h = Math.max(window.innerHeight, 320);
+    const framing = this.computeViewportFraming(w, h);
+    if (framing.computedFitDist > 0 || Math.abs(framing.desiredOffX) > 0.5 || Math.abs(framing.desiredOffY) > 0.5) {
+      this.hasSnappedInitialStage = true;
+      this.viewOffX = framing.desiredOffX;
+      this.viewOffY = framing.desiredOffY;
+      this.currentDistance = Math.max(this.targetDistance, framing.computedFitDist);
       this.renderFrame(performance.now());
     }
   }
@@ -763,83 +783,7 @@ export class SentinelWorld {
     // Dynamic viewport framing across Desktop, Tablet, Portrait & Landscape Mobile
     const w = Math.max(window.innerWidth, 320);
     const h = Math.max(window.innerHeight, 320);
-    const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
-    let desiredOffX = 0;
-    let desiredOffY = 0;
-    let computedFitDist = 0;
-
-    if (!this.inspectMode && this.stageTargetEl) {
-      const rect = this.stageTargetEl.getBoundingClientRect();
-      if (rect.width > 120 && rect.height > 120 && rect.bottom > 68 && rect.top < h - 20) {
-        let topInset = 44;
-        if (this.stageTopEl) {
-          const topRect = this.stageTopEl.getBoundingClientRect();
-          if (topRect.height > 0) {
-            topInset = Math.max(32, topRect.bottom - rect.top + 8);
-          }
-        }
-        let bottomInset = 50;
-        if (this.stageBottomEl) {
-          const botRect = this.stageBottomEl.getBoundingClientRect();
-          if (botRect.height > 0) {
-            bottomInset = Math.max(40, rect.bottom - botRect.top + 8);
-          }
-        }
-        const openH = Math.max(120, rect.height - topInset - bottomInset);
-        const cx = rect.left + rect.width * 0.5;
-        const cy = rect.top + topInset + openH * 0.5;
-        const exitFrac = Math.min(1, Math.max(0, (rect.bottom - 70) / 150));
-        const enterFrac = Math.min(1, Math.max(0, (h - 20 - rect.top) / 100));
-        const blend = Math.min(exitFrac, enterFrac);
-
-        desiredOffX = (w * 0.5 - cx) * blend;
-        desiredOffY = (h * 0.5 - cy) * blend;
-
-        // Exact angular fit for the rig inside #hero-stage open window across all aspect ratios
-        const pxPerUnitMax = Math.min((rect.width * 0.82) / 4.85, (openH * 0.86) / 3.15);
-        const fitDist = h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax));
-        computedFitDist = fitDist * (1 + this.currentExplode * 0.12) * blend;
-      }
-    } else if (this.inspectMode) {
-      // Safe open canvas area in 3D Lab excluding top/bottom HUD overlays
-      const isCompactH = h <= 540;
-      const isNarrowW = w <= 640;
-      let topSafe = isNarrowW ? 76 : isCompactH ? 46 : 68;
-      if (this.inspectTopEl) {
-        const topRect = this.inspectTopEl.getBoundingClientRect();
-        if (topRect.height > 0) {
-          topSafe = Math.max(40, topRect.bottom + 8);
-        }
-      }
-      let bottomSafe = isNarrowW ? 190 : isCompactH ? 96 : w <= 1024 ? 190 : 134;
-      if (isNarrowW && this.inspectBottomEl) {
-        const botRect = this.inspectBottomEl.getBoundingClientRect();
-        if (botRect.height > 0) {
-          bottomSafe = Math.max(120, h - botRect.top + 8);
-        }
-      } else if (isCompactH && this.inspectRightEl) {
-        const rightRect = this.inspectRightEl.getBoundingClientRect();
-        if (rightRect.height > 0) {
-          bottomSafe = Math.max(78, h - rightRect.top + 8);
-        }
-      }
-      const availW = w * (w > 1024 ? 0.78 : isNarrowW ? 0.84 : 0.88);
-      const availH = Math.max(140, h - topSafe - bottomSafe);
-      const safeCenterY = topSafe + availH * 0.5;
-
-      desiredOffX = w > 1024 ? -w * 0.055 : 0;
-      desiredOffY = h * 0.5 - safeCenterY;
-
-      const pxPerUnitMax = Math.min(availW / 4.85, availH / 3.45);
-      computedFitDist = (h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax))) * (1 + this.currentExplode * 0.12);
-      if (this.activeSubsystem && w >= 960 && h > 540) {
-        computedFitDist *= 0.9;
-      }
-    } else if (w < 768) {
-      // Background scroll choreography on narrow screens
-      const pxPerUnitMax = (w * 0.84) / 4.8;
-      computedFitDist = h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax));
-    }
+    const { desiredOffX, desiredOffY, computedFitDist } = this.computeViewportFraming(w, h);
 
     this.viewOffX += (desiredOffX - this.viewOffX) * damp;
     this.viewOffY += (desiredOffY - this.viewOffY) * damp;
@@ -988,6 +932,110 @@ export class SentinelWorld {
       });
       this.callbacks.onHotspotsProjected(projected);
     }
+  }
+
+  private computeViewportFraming(w: number, h: number): {
+    desiredOffX: number;
+    desiredOffY: number;
+    computedFitDist: number;
+  } {
+    const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+    let desiredOffX = 0;
+    let desiredOffY = 0;
+    let computedFitDist = 0;
+
+    if (!this.inspectMode && this.stageTargetEl) {
+      const rect = this.stageTargetEl.getBoundingClientRect();
+      if (rect.width > 120 && rect.height > 120 && rect.bottom > 68 && rect.top < h - 20) {
+        let topInset = 44;
+        if (this.stageTopEl) {
+          const topRect = this.stageTopEl.getBoundingClientRect();
+          if (topRect.height > 0) {
+            topInset = Math.max(32, topRect.bottom - rect.top + 8);
+          }
+        }
+        let bottomInset = 50;
+        if (this.stageBottomEl) {
+          const botRect = this.stageBottomEl.getBoundingClientRect();
+          if (botRect.height > 0) {
+            bottomInset = Math.max(40, rect.bottom - botRect.top + 8);
+          }
+        }
+        const openH = Math.max(120, rect.height - topInset - bottomInset);
+        const cx = rect.left + rect.width * 0.5;
+        const cy = rect.top + topInset + openH * 0.5;
+        const exitFrac = Math.min(1, Math.max(0, (rect.bottom - 70) / 150));
+        const enterFrac = Math.min(1, Math.max(0, (h - 20 - rect.top) / 100));
+        const blend = Math.min(exitFrac, enterFrac);
+
+        desiredOffX = (w * 0.5 - cx) * blend;
+        desiredOffY = (h * 0.5 - cy) * blend;
+
+        // Exact angular fit for the rig inside #hero-stage open window across all aspect ratios
+        const pxPerUnitMax = Math.min((rect.width * 0.82) / 4.85, (openH * 0.86) / 3.15);
+        const fitDist = h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax));
+        computedFitDist = fitDist * (1 + this.currentExplode * 0.12) * blend;
+      }
+    } else if (this.inspectMode) {
+      // Safe open canvas area in 3D Lab excluding top/bottom HUD overlays
+      const isCompactH = h <= 540;
+      const isNarrowW = w <= 640;
+      let topSafe = isNarrowW ? 76 : isCompactH ? 42 : 68;
+      if (this.inspectTopEl) {
+        const topRect = this.inspectTopEl.getBoundingClientRect();
+        if (topRect.height > 0) {
+          topSafe = Math.max(38, topRect.bottom + 8);
+        }
+      }
+
+      const botRect = this.inspectBottomEl?.getBoundingClientRect();
+      const cardRect = this.inspectCardEl?.getBoundingClientRect();
+      const rightRect = this.inspectRightEl?.getBoundingClientRect();
+
+      let bottomSafe = isNarrowW ? 168 : isCompactH ? 108 : w <= 960 ? 150 : 134;
+      let leftSafe = 16;
+
+      if (isNarrowW && botRect && botRect.height > 0) {
+        bottomSafe = Math.max(120, h - botRect.top + 8);
+      } else if (isCompactH) {
+        const cardH = cardRect?.height ?? 0;
+        if (cardRect && cardH > 145 && cardRect.right < w * 0.56) {
+          leftSafe = cardRect.right + 10;
+          bottomSafe = rightRect && rightRect.height > 0 ? Math.max(76, h - rightRect.top + 8) : 84;
+        } else {
+          const cardClear = cardRect && cardH > 0 ? h - cardRect.top + 8 : 104;
+          const rightClear = rightRect && rightRect.height > 0 ? h - rightRect.top + 8 : 78;
+          bottomSafe = Math.max(84, Math.max(cardClear, rightClear));
+        }
+      } else if (w <= 960 && botRect && botRect.height > 0) {
+        bottomSafe = Math.max(130, h - botRect.top + 8);
+      } else if (rightRect && rightRect.height > 0) {
+        const rightClear = h - rightRect.top + 8;
+        const cardClear = cardRect && cardRect.height > 0 && cardRect.height < 140 ? h - cardRect.top + 8 : 134;
+        bottomSafe = Math.max(110, Math.max(rightClear, cardClear));
+      }
+
+      const openW = Math.max(200, w - leftSafe - 16);
+      const availW = openW * (w > 1024 ? 0.8 : isNarrowW ? 0.84 : 0.88);
+      const availH = Math.max(140, h - topSafe - bottomSafe);
+      const safeCenterX = leftSafe + openW * 0.5;
+      const safeCenterY = topSafe + availH * 0.5;
+
+      desiredOffX = leftSafe > 24 ? w * 0.5 - safeCenterX : w > 1024 ? -w * 0.055 : 0;
+      desiredOffY = h * 0.5 - safeCenterY;
+
+      const pxPerUnitMax = Math.min(availW / 4.85, availH / 3.45);
+      computedFitDist = (h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax))) * (1 + this.currentExplode * 0.12);
+      if (this.activeSubsystem && w >= 960 && h > 540) {
+        computedFitDist *= 0.9;
+      }
+    } else if (w < 768) {
+      // Background scroll choreography on narrow screens
+      const pxPerUnitMax = (w * 0.84) / 4.8;
+      computedFitDist = h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax));
+    }
+
+    return { desiredOffX, desiredOffY, computedFitDist };
   }
 
   public dispose(): void {

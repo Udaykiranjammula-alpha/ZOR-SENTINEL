@@ -661,6 +661,7 @@ function buildApp(): void {
       if (actionsR) heroObstacles.push(actionsR);
       if (modeBarR) heroObstacles.push(modeBarR);
       if (hintR) heroObstacles.push(hintR);
+      if (subcardRect && subcardRect.width > 0 && subcardRect.height > 0) heroObstacles.push(subcardRect);
     }
 
     const inspectTopRect = inspectMode ? getVisibleRect(document.querySelector('.inspect-topbar')) : null;
@@ -724,21 +725,12 @@ function buildApp(): void {
         (inspectMode || heroVisible) &&
         safeRight >= safeLeft &&
         safeBottom >= safeTop &&
-        pt.x >= containerLeft - 26 &&
-        pt.x <= containerRight + 26 &&
-        pt.y >= containerTop - 22 &&
-        pt.y <= containerBottom + 22;
+        pt.x >= containerLeft - 56 &&
+        pt.x <= containerRight + 56 &&
+        pt.y >= containerTop - 44 &&
+        pt.y <= containerBottom + 44;
 
-      const blockedBySubcard =
-        Boolean(
-          subcardRect &&
-            pt.x >= subcardRect.left - hw - 4 &&
-            pt.x <= subcardRect.right + hw + 4 &&
-            pt.y >= subcardRect.top - hh - 4 &&
-            pt.y <= subcardRect.bottom + hh + 4,
-        );
-
-      if (!inFrame || blockedBySubcard) {
+      if (!inFrame) {
         hiddenPins.push(pin);
         return;
       }
@@ -749,79 +741,181 @@ function buildApp(): void {
     });
 
     const obstacles = inspectMode ? inspectObstacles : heroObstacles;
+    const containerH = Math.max(120, containerBottom - containerTop);
     const minGapX = 8;
     const minGapY = 8;
 
+    const hitsAnyObstacle = (cx: number, cy: number, hw: number, hh: number, pad = 4): boolean =>
+      obstacles.some(
+        (obs) =>
+          cx + hw + pad > obs.left &&
+          cx - hw - pad < obs.right &&
+          cy + hh + pad > obs.top &&
+          cy - hh - pad < obs.bottom,
+      );
+
     const pushFromObstacles = (p: PlacedPin) => {
+      const pad = 6;
       for (const obs of obstacles) {
-        const hitX = p.x + p.hw + 4 > obs.left && p.x - p.hw - 4 < obs.right;
-        const hitY = p.y + p.hh + 4 > obs.top && p.y - p.hh - 4 < obs.bottom;
-        if (hitX && hitY) {
+        const hitX = p.x + p.hw + pad > obs.left && p.x - p.hw - pad < obs.right;
+        const hitY = p.y + p.hh + pad > obs.top && p.y - p.hh - pad < obs.bottom;
+        if (!hitX || !hitY) continue;
+
+        const candUp = obs.top - pad - p.hh;
+        const candDown = obs.bottom + pad + p.hh;
+        const candLeft = obs.left - pad - p.hw;
+        const candRight = obs.right + pad + p.hw;
+
+        const options: Array<{ axis: 'x' | 'y'; val: number; score: number }> = [];
+        const tallSidePanel = obs.height > containerH * 0.34;
+        if (candUp >= p.safeTop) {
+          options.push({
+            axis: 'y',
+            val: candUp,
+            score: Math.abs(p.y - candUp) + (hitsAnyObstacle(p.x, candUp, p.hw, p.hh, 2) ? 90 : 0),
+          });
+        }
+        if (candDown <= p.safeBottom) {
+          options.push({
+            axis: 'y',
+            val: candDown,
+            score: Math.abs(candDown - p.y) + (hitsAnyObstacle(p.x, candDown, p.hw, p.hh, 2) ? 90 : 0),
+          });
+        }
+        if (candRight <= p.safeRight) {
+          const bias = tallSidePanel ? 0.72 : 1.35;
+          options.push({
+            axis: 'x',
+            val: candRight,
+            score: Math.abs(candRight - p.x) * bias + (hitsAnyObstacle(candRight, p.y, p.hw, p.hh, 2) ? 90 : 0),
+          });
+        }
+        if (candLeft >= p.safeLeft) {
+          const bias = tallSidePanel ? 0.72 : 1.35;
+          options.push({
+            axis: 'x',
+            val: candLeft,
+            score: Math.abs(p.x - candLeft) * bias + (hitsAnyObstacle(candLeft, p.y, p.hw, p.hh, 2) ? 90 : 0),
+          });
+        }
+
+        if (options.length > 0) {
+          options.sort((a, b) => a.score - b.score);
+          const best = options[0]!;
+          if (best.axis === 'y') p.y = best.val;
+          else p.x = best.val;
+        } else {
           const obsMidY = (obs.top + obs.bottom) * 0.5;
           if (obsMidY < containerMidY) {
-            p.y = Math.max(p.y, obs.bottom + p.hh + 6);
+            p.y = Math.max(p.safeTop, Math.min(p.safeBottom, candDown));
           } else {
-            p.y = Math.min(p.y, obs.top - p.hh - 6);
+            p.y = Math.max(p.safeTop, Math.min(p.safeBottom, candUp));
           }
-          p.y = Math.max(p.safeTop, Math.min(p.safeBottom, p.y));
         }
       }
     };
 
-    for (let iter = 0; iter < 16; iter += 1) {
-      for (const p of placed) pushFromObstacles(p);
+    const separateAxis = (a: PlacedPin, b: PlacedPin, axis: 'x' | 'y', needed: number): number => {
+      const delta = axis === 'y' ? b.y - a.y : b.x - a.x;
+      const dir = Math.abs(delta) < 0.5 ? (a.idx < b.idx ? 1 : -1) : Math.sign(delta);
+      const minA = axis === 'y' ? a.safeTop : a.safeLeft;
+      const maxA = axis === 'y' ? a.safeBottom : a.safeRight;
+      const minB = axis === 'y' ? b.safeTop : b.safeLeft;
+      const maxB = axis === 'y' ? b.safeBottom : b.safeRight;
+      const prevA = axis === 'y' ? a.y : a.x;
+      const prevB = axis === 'y' ? b.y : b.x;
+      const half = needed * 0.54;
+      let nextA = Math.max(minA, Math.min(maxA, prevA - dir * half));
+      let nextB = Math.max(minB, Math.min(maxB, prevB + dir * half));
+      const moved = Math.abs(nextA - prevA) + Math.abs(nextB - prevB);
+      if (moved < needed) {
+        const rem = needed - moved;
+        if (Math.abs(nextA - prevA) < half * 0.6) {
+          nextB = Math.max(minB, Math.min(maxB, nextB + dir * rem));
+        } else {
+          nextA = Math.max(minA, Math.min(maxA, nextA - dir * rem));
+        }
+      }
+      if (axis === 'y') {
+        a.y = nextA;
+        b.y = nextB;
+      } else {
+        a.x = nextA;
+        b.x = nextB;
+      }
+      return Math.abs(nextA - prevA) + Math.abs(nextB - prevB);
+    };
+
+    const separateAllPairs = (gapX: number, gapY: number, avoidObstacleReentry: boolean) => {
       for (let i = 0; i < placed.length; i += 1) {
         for (let j = i + 1; j < placed.length; j += 1) {
           const a = placed[i]!;
           const b = placed[j]!;
           const dx = b.x - a.x;
           const dy = b.y - a.y;
-          const overlapX = a.hw + b.hw + minGapX - Math.abs(dx);
-          const overlapY = a.hh + b.hh + minGapY - Math.abs(dy);
-          if (overlapX > 0 && overlapY > 0) {
-            if (overlapY <= overlapX * 0.72 || Math.abs(dy) >= Math.abs(dx) * 0.32) {
-              const dir = Math.abs(dy) < 0.5 ? (a.idx < b.idx ? 1 : -1) : Math.sign(dy);
-              const shift = overlapY * 0.54;
-              const prevAy = a.y;
-              const prevBy = b.y;
-              a.y = Math.max(a.safeTop, Math.min(a.safeBottom, a.y - dir * shift));
-              b.y = Math.max(a.safeTop, Math.min(a.safeBottom, b.y + dir * shift));
-              const moved = Math.abs(a.y - prevAy) + Math.abs(b.y - prevBy);
-              if (moved < overlapY * 0.85) {
-                const rem = overlapY - moved;
-                if (Math.abs(a.y - prevAy) < shift * 0.5) {
-                  b.y = Math.max(a.safeTop, Math.min(a.safeBottom, b.y + dir * rem));
-                } else {
-                  a.y = Math.max(a.safeTop, Math.min(a.safeBottom, a.y - dir * rem));
+          const overlapX = a.hw + b.hw + gapX - Math.abs(dx);
+          const overlapY = a.hh + b.hh + gapY - Math.abs(dy);
+          if (overlapX <= 0 || overlapY <= 0) continue;
+
+          const preferY = overlapY <= overlapX * 0.78 || Math.abs(dy) >= Math.abs(dx) * 0.34;
+          const primary: 'x' | 'y' = preferY ? 'y' : 'x';
+          const secondary: 'x' | 'y' = preferY ? 'x' : 'y';
+
+          if (avoidObstacleReentry) {
+            const snapAx = a.x;
+            const snapAy = a.y;
+            const snapBx = b.x;
+            const snapBy = b.y;
+            separateAxis(a, b, primary, primary === 'y' ? overlapY : overlapX);
+            const primBlocked =
+              hitsAnyObstacle(a.x, a.y, a.hw, a.hh, 2) || hitsAnyObstacle(b.x, b.y, b.hw, b.hh, 2);
+            if (primBlocked) {
+              a.x = snapAx;
+              a.y = snapAy;
+              b.x = snapBx;
+              b.y = snapBy;
+              separateAxis(a, b, secondary, secondary === 'y' ? overlapY : overlapX);
+              const secBlocked =
+                hitsAnyObstacle(a.x, a.y, a.hw, a.hh, 2) || hitsAnyObstacle(b.x, b.y, b.hw, b.hh, 2);
+              if (secBlocked) {
+                a.x = snapAx;
+                a.y = snapAy;
+                b.x = snapBx;
+                b.y = snapBy;
+                const movedPrim = separateAxis(a, b, primary, primary === 'y' ? overlapY : overlapX);
+                if (movedPrim < (primary === 'y' ? overlapY : overlapX) * 0.85) {
+                  separateAxis(a, b, secondary, secondary === 'y' ? overlapY : overlapX);
                 }
               }
-            } else {
-              const dir = Math.abs(dx) < 0.5 ? (a.idx < b.idx ? 1 : -1) : Math.sign(dx);
-              const shift = overlapX * 0.54;
-              a.x = Math.max(a.safeLeft, Math.min(a.safeRight, a.x - dir * shift));
-              b.x = Math.max(b.safeLeft, Math.min(a.safeRight, b.x + dir * shift));
+              continue;
+            }
+            const remX = a.hw + b.hw + gapX - Math.abs(b.x - a.x);
+            const remY = a.hh + b.hh + gapY - Math.abs(b.y - a.y);
+            if (remX > 0 && remY > 0) {
+              separateAxis(a, b, secondary, secondary === 'y' ? remY : remX);
+            }
+            continue;
+          }
+
+          const moved = separateAxis(a, b, primary, primary === 'y' ? overlapY : overlapX);
+          if (moved < (primary === 'y' ? overlapY : overlapX) * 0.85) {
+            const remX = a.hw + b.hw + gapX - Math.abs(b.x - a.x);
+            const remY = a.hh + b.hh + gapY - Math.abs(b.y - a.y);
+            if (remX > 0 && remY > 0) {
+              separateAxis(a, b, secondary, secondary === 'y' ? remY : remX);
             }
           }
         }
       }
+    };
+
+    for (let iter = 0; iter < 18; iter += 1) {
+      for (const p of placed) pushFromObstacles(p);
+      separateAllPairs(minGapX, minGapY, false);
     }
-    for (const p of placed) pushFromObstacles(p);
-    // Final micro-separation pass so obstacle clamping cannot re-introduce a pin touch
-    for (let i = 0; i < placed.length; i += 1) {
-      for (let j = i + 1; j < placed.length; j += 1) {
-        const a = placed[i]!;
-        const b = placed[j]!;
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const overlapX = a.hw + b.hw + 6 - Math.abs(dx);
-        const overlapY = a.hh + b.hh + 6 - Math.abs(dy);
-        if (overlapX > 0 && overlapY > 0) {
-          const dir = Math.abs(dy) < 0.5 ? (a.idx < b.idx ? 1 : -1) : Math.sign(dy);
-          const half = overlapY * 0.55;
-          a.y = Math.max(a.safeTop, Math.min(a.safeBottom, a.y - dir * half));
-          b.y = Math.max(a.safeTop, Math.min(a.safeBottom, b.y + dir * half));
-        }
-      }
+    for (let iter = 0; iter < 6; iter += 1) {
+      for (const p of placed) pushFromObstacles(p);
+      separateAllPairs(6, 6, true);
     }
 
     for (const pin of hiddenPins) {
@@ -919,6 +1013,7 @@ function buildApp(): void {
         stageBottom: document.getElementById('stage-bottom-hud'),
         inspectTop: document.querySelector<HTMLElement>('.inspect-topbar'),
         inspectBottom: document.querySelector<HTMLElement>('.inspect-bottom'),
+        inspectCard: document.getElementById('inspect-sub-card'),
         inspectRight: document.getElementById('inspect-bottom-right'),
       });
     } catch {
@@ -1087,7 +1182,6 @@ function buildApp(): void {
 
     inspectMode = enabled;
     document.body.classList.toggle('inspect-active', enabled);
-    world?.setInspectMode(enabled);
 
     if (enabled) {
       lastTriggerBeforeInspect = trigger ?? (document.activeElement as HTMLElement | null);
@@ -1097,13 +1191,15 @@ function buildApp(): void {
         focusScope,
       };
       closeMobileDrawer();
-      setInspectCardCollapsed(window.innerWidth <= 768 || window.innerHeight <= 600);
+      setInspectCardCollapsed(window.innerWidth <= 960 || window.innerHeight <= 600);
+      world?.setInspectMode(true);
       const initialSub = targetSub ?? heroFocusedSubsystem ?? archActiveSubsystem ?? 'cpu';
       selectSubsystem(initialSub, 'lab', true);
       window.setTimeout(() => {
         document.getElementById('inspect-exit-btn')?.focus();
       }, 40);
     } else {
+      world?.setInspectMode(false);
       labFocusedSubsystem = null;
       const prev = preLabState;
       preLabState = null;
@@ -1199,7 +1295,7 @@ function buildApp(): void {
   window.addEventListener('resize', () => {
     if (window.innerWidth > 960) closeMobileDrawer();
     if (inspectMode) {
-      setInspectCardCollapsed(window.innerWidth <= 768 || window.innerHeight <= 600);
+      setInspectCardCollapsed(window.innerWidth <= 960 || window.innerHeight <= 600);
     }
   });
 
