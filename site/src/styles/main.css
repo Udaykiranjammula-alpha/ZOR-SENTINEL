@@ -938,7 +938,7 @@ body.inspect-active .rail {
   height: 100%;
   object-fit: cover;
   object-position: top left;
-  opacity: 0.9;
+  opacity: 0.92;
   transition: transform 0.7s var(--ease-out), opacity 0.45s;
 }
 
@@ -946,7 +946,7 @@ body.inspect-active .rail {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(4, 6, 9, 0.14) 24%, rgba(4, 6, 9, 0.78) 100%);
+  background: linear-gradient(180deg, rgba(4, 6, 9, 0.04) 36%, rgba(4, 6, 9, 0.56) 100%);
   pointer-events: none;
 }
 
@@ -1013,23 +1013,6 @@ body.inspect-active .rail {
   white-space: nowrap;
 }
 
-/* Right aligned technical edge signature clear of right dash rail */
-.hero-side {
-  position: absolute;
-  z-index: 2;
-  right: var(--pad);
-  top: calc(var(--nav-h) + clamp(16px, 3vh, 38px));
-  pointer-events: none;
-}
-
-.hero-side .v {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
-  color: rgba(223, 231, 224, 0.48);
-}
-
 /* Hero Bottom 4-Column Ruled Chapter Strip */
 .hero-foot {
   padding-bottom: clamp(22px, 3.8vh, 40px);
@@ -1040,12 +1023,13 @@ body.inspect-active .rail {
 
 .hero-cue {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
   margin-bottom: 14px;
   font-family: var(--font-mono);
   font-size: 9px;
-  letter-spacing: 0.28em;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--muted);
 }

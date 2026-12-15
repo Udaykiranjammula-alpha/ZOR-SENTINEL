@@ -826,14 +826,14 @@ export function buildStudioEnvironment(renderer: THREE.WebGLRenderer): {
     }
   }
 
-  /* Cool steel rim card */
-  addCard(3.2, 5.4, [6.2, 1.9, -2.0], [0.78, 1.25, 1.85]);
+  /* Cool slate-silver side rim card (crisp chamfer edge separation without harsh orange glare) */
+  addCard(3.4, 5.2, [6.6, 2.8, 1.8], [0.95, 1.18, 1.48]);
 
-  /* Warm copper-ember thermal rim fill card */
-  addCard(2.8, 4.8, [2.8, 2.2, -5.4], [2.75, 1.32, 0.58]);
+  /* Restrained warm copper-ember rear exhaust accent card */
+  addCard(2.6, 2.4, [0.2, 0.75, -6.5], [1.18, 0.52, 0.22]);
 
   /* Overhead softbox strip */
-  addCard(7.4, 2.2, [0, 6.2, 0.5], [0.58, 0.65, 0.78]);
+  addCard(7.8, 2.4, [0, 6.6, 0.6], [0.68, 0.75, 0.86]);
 
   /* Ground bounce card */
   addCard(9.0, 9.0, [0, -4.4, 0], [0.08, 0.095, 0.12]);
@@ -874,17 +874,17 @@ export function createGrainTileDataUrl(): string {
 }
 
 export function createWordmarkGlyphTexture(letter: string): THREE.CanvasTexture {
-  const W = 384;
-  const H = 480;
+  const W = 768;
+  const H = 960;
   const c = createCanvas(W, H);
   const ctx = getCtx2d(c);
 
-  const grad = ctx.createLinearGradient(0, 56, 0, H - 56);
-  grad.addColorStop(0.0, 'rgba(223, 231, 224, 0.78)');
-  grad.addColorStop(0.55, 'rgba(182, 194, 188, 0.48)');
-  grad.addColorStop(1.0, 'rgba(72, 82, 86, 0.12)');
+  const grad = ctx.createLinearGradient(0, 110, 0, H - 110);
+  grad.addColorStop(0.0, 'rgba(223, 231, 224, 0.84)');
+  grad.addColorStop(0.55, 'rgba(182, 194, 188, 0.46)');
+  grad.addColorStop(1.0, 'rgba(62, 72, 76, 0.08)');
 
-  ctx.font = '300 370px "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.font = '300 720px "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = grad;
@@ -922,22 +922,15 @@ export function createApertureDiscTexture(): THREE.CanvasTexture {
   const cy = S * 0.5;
   const R = S * 0.48;
 
-  /* Smooth luminous atmospheric corona — zero noisy dial ticks */
-  const halo = ctx.createRadialGradient(cx, cy, R * 0.04, cx, cy, R);
-  halo.addColorStop(0.0, 'rgba(255, 132, 76, 0.58)');
-  halo.addColorStop(0.24, 'rgba(232, 76, 34, 0.34)');
-  halo.addColorStop(0.55, 'rgba(156, 38, 18, 0.12)');
-  halo.addColorStop(0.82, 'rgba(84, 24, 14, 0.03)');
+  /* Serene diffused optical ember studio corona — zero distracting strokes */
+  const halo = ctx.createRadialGradient(cx, cy, R * 0.02, cx, cy, R);
+  halo.addColorStop(0.0, 'rgba(255, 128, 72, 0.46)');
+  halo.addColorStop(0.26, 'rgba(232, 76, 34, 0.24)');
+  halo.addColorStop(0.58, 'rgba(136, 34, 16, 0.08)');
+  halo.addColorStop(0.84, 'rgba(64, 18, 10, 0.02)');
   halo.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, S, S);
-
-  /* Ultra-subtle hair-fine concentric lens horizon ring */
-  ctx.strokeStyle = 'rgba(255, 180, 144, 0.14)';
-  ctx.lineWidth = 1.0;
-  ctx.beginPath();
-  ctx.arc(cx, cy, R * 0.54, 0, TAU);
-  ctx.stroke();
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

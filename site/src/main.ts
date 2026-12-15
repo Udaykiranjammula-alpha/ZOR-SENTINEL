@@ -354,7 +354,7 @@ function buildApp(): void {
 
         <button type="button" class="peek" id="peek-lab-btn" data-rv="fade" data-cursor aria-label="Open full-screen 3D Hardware Lab">
           <span class="peek-fr">
-            <img src="./assets/settings-dark.png" alt="" loading="eager" decoding="async" />
+            <img src="./assets/overview.png" alt="" loading="eager" decoding="async" />
             <span class="peek-play"><span id="peek-play-icon"></span></span>
           </span>
           <span class="peek-cap">
@@ -363,14 +363,11 @@ function buildApp(): void {
           </span>
         </button>
 
-        <div class="hero-side" aria-hidden="true">
-          <span class="v">WIN32 · PDH · DXGI · NVML · IOCTL</span>
-        </div>
-
         <div class="hero-foot">
           <div class="hero-cue" data-rv="fade">
-            <span>Scroll to enter architecture</span>
+            <span>WIN32 · PDH · DXGI · NVML · IOCTL</span>
             <span class="track"><i></i></span>
+            <span>Scroll to explore</span>
           </div>
           <div class="chapters" id="hero-chips">
             <button type="button" class="chip on" data-jump="#architecture" data-rv="up" data-cursor>

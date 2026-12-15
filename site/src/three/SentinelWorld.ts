@@ -112,14 +112,14 @@ interface CamWaypoint {
 
 const CAM_WAYPOINTS: CamWaypoint[] = [
   {
-    /* 0: Hero — sculpted 3/4 architectural elevation showcasing chamfered billet chassis & depth wordmark */
-    pos: [2.28, 2.02, 6.28],
-    target: [-0.14, 0.22, -0.1],
-    fov: 34,
+    /* 0: Hero — sculpted 3/4 architectural elevation framing chamfered billet & sapphire bays */
+    pos: [2.15, 1.96, 6.26],
+    target: [-0.14, 0.18, -0.06],
+    fov: 33.5,
     explode: 0.0,
-    gridOpacity: 0.34,
+    gridOpacity: 0.3,
     fogDensity: 0.036,
-    bloomBoost: 0.92,
+    bloomBoost: 0.9,
   },
   {
     /* 1: Architecture — low sweeping cutaway across PCB, CPU & GPU die */
@@ -477,25 +477,25 @@ export class SentinelWorld {
     this.gridMesh.position.y = -0.488;
     this.scene.add(this.gridMesh);
 
-    // Soft Thermal Studio Corona behind exhaust cowl (cleanly unclipped by header bar)
+    // Soft Thermal Studio Corona behind exhaust cowl (cleanly nestled in background horizon)
     const apertureTex = createApertureDiscTexture();
     this.extraTextures.push(apertureTex);
     this.apertureMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.8, 5.8),
+      new THREE.PlaneGeometry(5.6, 5.6),
       new THREE.MeshBasicMaterial({
         map: apertureTex,
         transparent: true,
-        opacity: 0.78,
+        opacity: 0.68,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
     );
-    this.apertureMesh.position.set(0.88, 1.02, -7.2);
+    this.apertureMesh.position.set(0.55, 0.72, -7.4);
     this.scene.add(this.apertureMesh);
 
-    // Subtle Architectural Depth Wordmark ("Z O R") receding cleanly into studio horizon
+    // Architectural HD Depth Wordmark ("Z O R") receding smoothly into studio horizon
     this.wordmarkGroup = new THREE.Group();
-    this.wordmarkGroup.position.set(-0.28, 0.92, -2.05);
+    this.wordmarkGroup.position.set(-0.26, 0.88, -2.08);
     const wordLetters = ['Z', 'O', 'R'];
     wordLetters.forEach((ch, idx) => {
       const tex = createWordmarkGlyphTexture(ch);
@@ -507,8 +507,8 @@ export class SentinelWorld {
         depthWrite: false,
         side: THREE.DoubleSide,
       });
-      const glyph = new THREE.Mesh(new THREE.PlaneGeometry(1.66, 2.08), mat);
-      glyph.position.set((idx - 1) * 1.48, 0, 0);
+      const glyph = new THREE.Mesh(new THREE.PlaneGeometry(1.58, 1.98), mat);
+      glyph.position.set((idx - 1) * 1.4, 0, 0);
       glyph.userData.baseY = 0;
       this.wordmarkGroup.add(glyph);
       this.wordmarkGlyphs.push(glyph);
@@ -1676,9 +1676,9 @@ export class SentinelWorld {
     const wordIntro = immediate || this.reducedMotion ? 1 : clamp((t - 0.05) / 1.15, 0, 1);
     const easedWordIntro = 1 - Math.pow(1 - wordIntro, 3);
     const narrowMobile = vpW() < 680;
-    this.wordmarkGroup.position.y = narrowMobile ? 0.56 : 0.92;
+    this.wordmarkGroup.position.y = narrowMobile ? 0.42 : 0.88;
     this.wordmarkGroup.lookAt(this.camera.position.x, this.wordmarkGroup.position.y, this.camera.position.z);
-    const wordPeak = narrowMobile ? 0.24 : 0.44;
+    const wordPeak = narrowMobile ? 0.24 : 0.4;
     this.wordmarkGlyphs.forEach((glyph, idx) => {
       const m = glyph.material as THREE.MeshBasicMaterial;
       const staggered = immediate || this.reducedMotion ? 1 : clamp((wordIntro - idx * 0.12) / 0.7, 0, 1);
