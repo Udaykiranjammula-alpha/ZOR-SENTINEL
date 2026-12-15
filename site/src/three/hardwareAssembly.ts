@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { SubsystemId } from '../data/content';
 import {
+  createBusFlowMaterial,
   createShieldDomeMaterial,
   createSiliconDieMaterial,
+  type BusFlowUniforms,
   type ShieldDomeUniforms,
   type SiliconDieUniforms,
 } from './shaders';
@@ -19,11 +21,19 @@ export interface HardwareRig {
   fanRotor: THREE.Group;
   rings: THREE.Mesh[];
   shieldDome: THREE.Mesh;
+  focusHalo: THREE.Mesh;
+  focusHaloMat: THREE.MeshBasicMaterial;
+  exhaustPlume: THREE.Points;
+  exhaustPositions: Float32Array;
+  exhaustSeeds: Float32Array;
+  exhaustMat: THREE.PointsMaterial;
   shieldUniforms: ShieldDomeUniforms;
   gpuDieUniforms: SiliconDieUniforms;
+  busUniforms: BusFlowUniforms[];
   heatpipeMat: THREE.MeshStandardMaterial;
   nvmeBarMat: THREE.MeshStandardMaterial;
   wlanLedMat: THREE.MeshStandardMaterial;
+  batteryLedMat: THREE.MeshStandardMaterial;
   outerRingMat: THREE.MeshStandardMaterial;
   subsystemAnchors: Record<SubsystemId, THREE.Object3D>;
   interactiveMeshes: THREE.Object3D[];
@@ -55,6 +65,11 @@ export function buildHardwareRig(): HardwareRig {
     color: 0xb6becb,
     metalness: 0.9,
     roughness: 0.22,
+  });
+  const brushedTitaniumMat = new THREE.MeshStandardMaterial({
+    color: 0x7b8596,
+    metalness: 0.88,
+    roughness: 0.28,
   });
   const graphiteMat = new THREE.MeshStandardMaterial({
     color: 0x222630,
@@ -92,6 +107,13 @@ export function buildHardwareRig(): HardwareRig {
     metalness: 0.4,
     roughness: 0.25,
   });
+  const batteryLedMat = new THREE.MeshStandardMaterial({
+    color: 0x10b981,
+    emissive: 0x32d74b,
+    emissiveIntensity: 0.72,
+    metalness: 0.4,
+    roughness: 0.28,
+  });
   const outerRingMat = new THREE.MeshStandardMaterial({
     color: 0x4c78a8,
     emissive: 0x0a84ff,
@@ -123,6 +145,16 @@ export function buildHardwareRig(): HardwareRig {
   chassisRimBar.position.y = -0.34;
   baseLayer.add(chassisRimBar);
 
+  // Rear vent louver slots along -Z edge
+  const ventGeom = new THREE.BoxGeometry(0.14, 0.07, 0.04);
+  const ventInst = new THREE.InstancedMesh(ventGeom, graphiteMat, 12);
+  const ventMatrix = new THREE.Matrix4();
+  for (let i = 0; i < 12; i += 1) {
+    ventMatrix.makeTranslation(-1.1 + i * 0.2, -0.33, -1.73);
+    ventInst.setMatrixAt(i, ventMatrix);
+  }
+  baseLayer.add(ventInst);
+
   const postGeom = new THREE.CylinderGeometry(0.068, 0.068, 0.34, 16);
   const boltGeom = new THREE.CylinderGeometry(0.036, 0.036, 0.04, 6);
   for (const px of [-1.34, 1.34]) {
@@ -136,7 +168,7 @@ export function buildHardwareRig(): HardwareRig {
   }
 
   // =========================================================
-  // LAYER 1: Multi-Layer PCB, M.2 NVMe SSD & WLAN/Battery Pack
+  // LAYER 1: Multi-Layer PCB, VRM Bank, NVMe SSD, WLAN & Battery
   // =========================================================
   const pcbBoard = new THREE.Mesh(new RoundedBoxGeometry(2.96, 0.085, 2.96, 3, 0.03), pcbMat);
   pcbBoard.position.y = -0.105;
@@ -164,23 +196,50 @@ export function buildHardwareRig(): HardwareRig {
     pcbLayer.add(trace);
   }
 
+  // VRM Choke Inductors & Solid Capacitors (CPU & GPU power delivery)
+  const chokeGeom = new THREE.BoxGeometry(0.11, 0.075, 0.11);
+  const capGeom = new THREE.CylinderGeometry(0.034, 0.034, 0.085, 12);
+  for (let i = 0; i < 5; i += 1) {
+    const choke = new THREE.Mesh(chokeGeom, graphiteMat);
+    choke.position.set(-0.66 + i * 0.17, -0.025, 1.24);
+    const cap = new THREE.Mesh(capGeom, machinedAluminumMat);
+    cap.position.set(-0.66 + i * 0.17, -0.02, 1.09);
+    pcbLayer.add(choke, cap);
+    tagInteractive(choke, 'cpu', interactiveMeshes);
+  }
+  for (let i = 0; i < 4; i += 1) {
+    const choke = new THREE.Mesh(chokeGeom, graphiteMat);
+    choke.position.set(1.28, -0.025, -0.76 + i * 0.18);
+    const cap = new THREE.Mesh(capGeom, machinedAluminumMat);
+    cap.position.set(1.14, -0.02, -0.76 + i * 0.18);
+    pcbLayer.add(choke, cap);
+    tagInteractive(choke, 'gpu', interactiveMeshes);
+  }
+
   // M.2 2280 NVMe SSD Assembly (Front-Right Quadrant)
   const nvmeGroup = new THREE.Group();
   nvmeGroup.position.set(0.95, -0.025, 0.68);
+  const nvmeSlot = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.055, 0.12, 2, 0.01), darkAnodizedMat);
+  nvmeSlot.position.set(0, -0.005, -0.6);
+  const nvmeGoldTab = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.02, 0.06), goldContactMat);
+  nvmeGoldTab.position.set(0, 0.005, -0.56);
   const nvmeSubstrate = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.036, 1.18, 2, 0.01), graphiteMat);
-  const nvmeController = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.045, 0.24, 2, 0.008), machinedAluminumMat);
-  nvmeController.position.set(0, 0.035, -0.34);
+  const nvmeController = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.048, 0.24, 2, 0.008), machinedAluminumMat);
+  nvmeController.position.set(0, 0.036, -0.34);
   const nvmeNandA = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.042, 0.34, 2, 0.008), darkAnodizedMat);
   nvmeNandA.position.set(0, 0.034, 0.02);
   const nvmeNandB = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.042, 0.32, 2, 0.008), darkAnodizedMat);
   nvmeNandB.position.set(0, 0.034, 0.39);
+  const nvmeScrew = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.03, 12), goldContactMat);
+  nvmeScrew.position.set(0, 0.032, 0.56);
   const nvmeLedBar = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.022, 0.05, 2, 0.008), nvmeBarMat);
-  nvmeLedBar.position.set(0, 0.055, -0.51);
-  nvmeGroup.add(nvmeSubstrate, nvmeController, nvmeNandA, nvmeNandB, nvmeLedBar);
+  nvmeLedBar.position.set(0, 0.056, -0.51);
+  nvmeGroup.add(nvmeSlot, nvmeGoldTab, nvmeSubstrate, nvmeController, nvmeNandA, nvmeNandB, nvmeScrew, nvmeLedBar);
   tagInteractive(nvmeSubstrate, 'nvme', interactiveMeshes);
   tagInteractive(nvmeController, 'nvme', interactiveMeshes);
   tagInteractive(nvmeNandA, 'nvme', interactiveMeshes);
   tagInteractive(nvmeNandB, 'nvme', interactiveMeshes);
+  tagInteractive(nvmeSlot, 'nvme', interactiveMeshes);
   pcbLayer.add(nvmeGroup);
 
   // Dual-Cell Battery & WLAN Module (Front-Left & Side-Left Quadrant)
@@ -188,8 +247,10 @@ export function buildHardwareRig(): HardwareRig {
   wlanGroup.position.set(-1.04, -0.01, -0.2);
   const batteryPack = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.1, 1.32, 3, 0.02), darkAnodizedMat);
   batteryPack.position.set(0, 0.02, 0.22);
-  const batteryCellSeam = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.02, 0.04), machinedAluminumMat);
-  batteryCellSeam.position.set(0, 0.04, 0.22);
+  const batteryCellSeam = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.022, 0.045), machinedAluminumMat);
+  batteryCellSeam.position.set(0, 0.045, 0.22);
+  const batteryBar = new THREE.Mesh(new RoundedBoxGeometry(0.06, 0.02, 0.92, 2, 0.008), batteryLedMat);
+  batteryBar.position.set(-0.22, 0.072, 0.22);
   const wlanShield = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.06, 0.44, 2, 0.012), machinedAluminumMat);
   wlanShield.position.set(0.02, 0.02, -0.78);
   const wlanLed = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.025, 0.06, 2, 0.01), wlanLedMat);
@@ -198,10 +259,54 @@ export function buildHardwareRig(): HardwareRig {
   antennaPostA.position.set(-0.1, 0.075, -0.92);
   const antennaPostB = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.09, 12), goldContactMat);
   antennaPostB.position.set(0.14, 0.075, -0.92);
-  wlanGroup.add(batteryPack, batteryCellSeam, wlanShield, wlanLed, antennaPostA, antennaPostB);
+  // Subtle curved coax lead wires from WLAN posts
+  const coaxCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-0.1, 0.11, -0.92),
+    new THREE.Vector3(-0.22, 0.14, -1.04),
+    new THREE.Vector3(-0.34, 0.08, -1.16),
+  ]);
+  const coaxLead = new THREE.Mesh(new THREE.TubeGeometry(coaxCurve, 16, 0.012, 8, false), graphiteMat);
+  wlanGroup.add(batteryPack, batteryCellSeam, batteryBar, wlanShield, wlanLed, antennaPostA, antennaPostB, coaxLead);
   tagInteractive(batteryPack, 'network', interactiveMeshes);
   tagInteractive(wlanShield, 'network', interactiveMeshes);
+  tagInteractive(batteryBar, 'network', interactiveMeshes);
   pcbLayer.add(wlanGroup);
+
+  // Animated 3D Telemetry Bus Conduits (CPU <-> GPU <-> NVMe <-> Shield)
+  const busUniforms: BusFlowUniforms[] = [];
+  const busRoutes: Array<{ pts: [number, number, number][]; color: number }> = [
+    {
+      pts: [
+        [-0.08, -0.04, 0.32],
+        [0.22, -0.035, 0.06],
+        [0.44, -0.035, -0.18],
+      ],
+      color: 0x38bdf8,
+    },
+    {
+      pts: [
+        [0.24, -0.04, 0.64],
+        [0.54, -0.04, 0.68],
+        [0.72, -0.035, 0.68],
+      ],
+      color: 0xa78bfa,
+    },
+    {
+      pts: [
+        [-0.78, -0.04, 0.14],
+        [-0.56, -0.04, 0.36],
+        [-0.4, -0.035, 0.46],
+      ],
+      color: 0x2dd4bf,
+    },
+  ];
+  for (const route of busRoutes) {
+    const curve = new THREE.CatmullRomCurve3(route.pts.map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    const flowPack = createBusFlowMaterial(route.color);
+    const conduit = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.018, 8, false), flowPack.material);
+    pcbLayer.add(conduit);
+    busUniforms.push(flowPack.uniforms);
+  }
 
   // =========================================================
   // LAYER 2: 16-Core CPU Compute Array + Discrete GPU & VRAM
@@ -210,6 +315,12 @@ export function buildHardwareRig(): HardwareRig {
   cpuSocket.position.set(-0.24, 0.01, 0.56);
   siliconLayer.add(cpuSocket);
   tagInteractive(cpuSocket, 'cpu', interactiveMeshes);
+
+  // Machined metallic socket retention frame around CPU array
+  const cpuFrame = new THREE.Mesh(new RoundedBoxGeometry(1.22, 0.032, 1.22, 2, 0.012), brushedTitaniumMat);
+  cpuFrame.position.set(-0.24, -0.005, 0.56);
+  siliconLayer.add(cpuFrame);
+  tagInteractive(cpuFrame, 'cpu', interactiveMeshes);
 
   const cpuCoreMeshes: THREE.Mesh[] = [];
   const coreGeom = new RoundedBoxGeometry(0.205, 0.088, 0.205, 2, 0.015);
@@ -227,11 +338,14 @@ export function buildHardwareRig(): HardwareRig {
   const gpuGroup = new THREE.Group();
   gpuGroup.position.set(0.68, 0.02, -0.44);
   const gpuSubstrate = new THREE.Mesh(new RoundedBoxGeometry(1.06, 0.065, 0.98, 3, 0.02), darkAnodizedMat);
+  const gpuDieShim = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.03, 0.52, 2, 0.01), brushedTitaniumMat);
+  gpuDieShim.position.set(0, 0.038, 0);
   const gpuDiePack = createSiliconDieMaterial(0x0a84ff);
   const gpuDie = new THREE.Mesh(new RoundedBoxGeometry(0.48, 0.07, 0.44, 2, 0.012), gpuDiePack.material);
-  gpuDie.position.set(0, 0.052, 0);
-  gpuGroup.add(gpuSubstrate, gpuDie);
+  gpuDie.position.set(0, 0.056, 0);
+  gpuGroup.add(gpuSubstrate, gpuDieShim, gpuDie);
   tagInteractive(gpuSubstrate, 'gpu', interactiveMeshes);
+  tagInteractive(gpuDieShim, 'gpu', interactiveMeshes);
   tagInteractive(gpuDie, 'gpu', interactiveMeshes);
 
   const vramGeom = new RoundedBoxGeometry(0.15, 0.05, 0.24, 2, 0.01);
@@ -250,8 +364,16 @@ export function buildHardwareRig(): HardwareRig {
   siliconLayer.add(gpuGroup);
 
   // =========================================================
-  // LAYER 3: Vapor Chamber Heatpipes, Fin Stack & Axial Fan
+  // LAYER 3: Vapor Chamber Heatpipes, Fin Stack, Axial Fan & Thermal Plume
   // =========================================================
+  const cpuColdPlate = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.04, 0.34, 2, 0.01), heatpipeMat);
+  cpuColdPlate.position.set(-0.23, 0.16, 0.52);
+  const gpuColdPlate = new THREE.Mesh(new RoundedBoxGeometry(0.4, 0.04, 0.34, 2, 0.01), heatpipeMat);
+  gpuColdPlate.position.set(0.62, 0.16, -0.4);
+  coolingLayer.add(cpuColdPlate, gpuColdPlate);
+  tagInteractive(cpuColdPlate, 'thermals', interactiveMeshes);
+  tagInteractive(gpuColdPlate, 'thermals', interactiveMeshes);
+
   // Copper heatpipes sweeping symmetrically from CPU & GPU toward rear exhaust fin stack
   const pipeCurves: THREE.CatmullRomCurve3[] = [
     new THREE.CatmullRomCurve3([
@@ -307,6 +429,8 @@ export function buildHardwareRig(): HardwareRig {
   const fanRotor = new THREE.Group();
   const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.07, 24), machinedAluminumMat);
   fanRotor.add(hub);
+  tagInteractive(hub, 'thermals', interactiveMeshes);
+
   const bladeGeom = new THREE.BoxGeometry(0.24, 0.016, 0.075);
   for (let b = 0; b < 9; b += 1) {
     const bladeWrap = new THREE.Group();
@@ -316,9 +440,33 @@ export function buildHardwareRig(): HardwareRig {
     blade.rotation.x = 0.42;
     bladeWrap.add(blade);
     fanRotor.add(bladeWrap);
+    tagInteractive(blade, 'thermals', interactiveMeshes);
   }
   fanHousing.add(fanRotor);
   coolingLayer.add(fanHousing);
+
+  // Exhaust Airflow Particle Plume behind rear fin stack
+  const plumeCount = 42;
+  const exhaustPositions = new Float32Array(plumeCount * 3);
+  const exhaustSeeds = new Float32Array(plumeCount);
+  for (let i = 0; i < plumeCount; i += 1) {
+    exhaustSeeds[i] = i / plumeCount;
+    exhaustPositions[i * 3] = -1.05 + (i / plumeCount) * 2.1;
+    exhaustPositions[i * 3 + 1] = 0.28;
+    exhaustPositions[i * 3 + 2] = -1.35;
+  }
+  const exhaustGeom = new THREE.BufferGeometry();
+  exhaustGeom.setAttribute('position', new THREE.BufferAttribute(exhaustPositions, 3));
+  const exhaustMat = new THREE.PointsMaterial({
+    color: 0x38bdf8,
+    size: 0.06,
+    transparent: true,
+    opacity: 0.38,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const exhaustPlume = new THREE.Points(exhaustGeom, exhaustMat);
+  coolingLayer.add(exhaustPlume);
 
   // =========================================================
   // LAYER 4: Concentric Telemetry Rings & Security Shield Dome
@@ -358,6 +506,19 @@ export function buildHardwareRig(): HardwareRig {
   const shieldDome = new THREE.Mesh(new THREE.SphereGeometry(2.58, 40, 28), shieldPack.material);
   shieldLayer.add(shieldDome);
 
+  // Subtle Interactive Focus Halo Ring for hovered/selected subsystem
+  const focusHaloMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    transparent: true,
+    opacity: 0,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const focusHalo = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.36, 36), focusHaloMat);
+  focusHalo.rotation.x = -Math.PI / 2;
+  root.add(focusHalo);
+
   // =========================================================
   // Subsystem 3D Projection Anchors (follow exploded layers!)
   // =========================================================
@@ -369,12 +530,12 @@ export function buildHardwareRig(): HardwareRig {
   };
 
   const subsystemAnchors: Record<SubsystemId, THREE.Object3D> = {
-    cpu: makeAnchor(siliconLayer, -0.24, 0.25, 0.56),
-    gpu: makeAnchor(siliconLayer, 0.68, 0.24, -0.44),
-    nvme: makeAnchor(pcbLayer, 0.96, 0.2, 0.72),
-    thermals: makeAnchor(coolingLayer, -0.18, 0.48, -1.04),
-    network: makeAnchor(pcbLayer, -1.08, 0.24, 0.36),
-    shield: makeAnchor(shieldLayer, 1.72, 1.28, -1.2),
+    cpu: makeAnchor(siliconLayer, -0.24, 0.22, 0.56),
+    gpu: makeAnchor(siliconLayer, 0.68, 0.22, -0.44),
+    nvme: makeAnchor(pcbLayer, 0.96, 0.18, 0.68),
+    thermals: makeAnchor(coolingLayer, -0.18, 0.44, -0.98),
+    network: makeAnchor(pcbLayer, -0.9, 0.22, 0.24),
+    shield: makeAnchor(shieldLayer, 1.38, 0.95, -0.92),
   };
 
   return {
@@ -388,11 +549,19 @@ export function buildHardwareRig(): HardwareRig {
     fanRotor,
     rings,
     shieldDome,
+    focusHalo,
+    focusHaloMat,
+    exhaustPlume,
+    exhaustPositions,
+    exhaustSeeds,
+    exhaustMat,
     shieldUniforms: shieldPack.uniforms,
     gpuDieUniforms: gpuDiePack.uniforms,
+    busUniforms,
     heatpipeMat,
     nvmeBarMat,
     wlanLedMat,
+    batteryLedMat,
     outerRingMat,
     subsystemAnchors,
     interactiveMeshes,

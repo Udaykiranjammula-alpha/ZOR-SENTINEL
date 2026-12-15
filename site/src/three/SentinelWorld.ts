@@ -34,6 +34,7 @@ export interface WorldCallbacks {
   onHoverSubsystem?: (id: SubsystemId | null) => void;
   onHotspotsProjected?: (points: HotspotProjection[]) => void;
   onContextLost?: () => void;
+  onContextRestored?: () => void;
 }
 
 interface ModeStyle {
@@ -50,23 +51,23 @@ const MODE_STYLES: Record<SentinelMode, ModeStyle> = {
     coreColor: 0x0a84ff,
     ringColor: 0x2f6aa6,
     ringSpeed: 0.26,
-    shieldOpacity: 0.035,
+    shieldOpacity: 0.04,
     shieldScale: 1.0,
-    accentIntensity: 2.3,
+    accentIntensity: 2.35,
   },
   compute: {
     coreColor: 0x38bdf8,
     ringColor: 0x0a84ff,
     ringSpeed: 0.48,
-    shieldOpacity: 0.06,
+    shieldOpacity: 0.065,
     shieldScale: 0.96,
     accentIntensity: 3.1,
   },
   thermal: {
     coreColor: 0xf59e0b,
     ringColor: 0xc26c1d,
-    ringSpeed: 0.4,
-    shieldOpacity: 0.07,
+    ringSpeed: 0.42,
+    shieldOpacity: 0.075,
     shieldScale: 1.03,
     accentIntensity: 3.2,
   },
@@ -76,15 +77,15 @@ const MODE_STYLES: Record<SentinelMode, ModeStyle> = {
     ringSpeed: 0.24,
     shieldOpacity: 0.06,
     shieldScale: 1.0,
-    accentIntensity: 2.6,
+    accentIntensity: 2.65,
   },
   security: {
     coreColor: 0x32d74b,
     ringColor: 0x22c55e,
     ringSpeed: 0.2,
-    shieldOpacity: 0.54,
-    shieldScale: 1.12,
-    accentIntensity: 2.8,
+    shieldOpacity: 0.52,
+    shieldScale: 1.1,
+    accentIntensity: 2.85,
   },
 };
 
@@ -97,12 +98,12 @@ interface ActPose {
 }
 
 const ACT_POSES: ActPose[] = [
-  { yaw: 0.58, pitch: 0.48, distance: 7.4, explode: 0.0, gridOpacity: 0.85 }, // 0: Hero
-  { yaw: -0.46, pitch: 0.58, distance: 7.2, explode: 0.42, gridOpacity: 0.7 }, // 1: Architecture
-  { yaw: 0.88, pitch: 0.42, distance: 6.9, explode: 0.18, gridOpacity: 0.9 }, // 2: Telemetry & Bench
-  { yaw: -0.95, pitch: 0.36, distance: 7.8, explode: 0.28, gridOpacity: 0.55 }, // 3: 15 Screens
-  { yaw: 0.32, pitch: 0.34, distance: 8.1, explode: 0.1, gridOpacity: 0.78 }, // 4: Security
-  { yaw: 0.0, pitch: 0.72, distance: 7.6, explode: 0.0, gridOpacity: 0.65 }, // 5: Download
+  { yaw: 0.54, pitch: 0.49, distance: 7.4, explode: 0.0, gridOpacity: 0.85 }, // 0: Hero
+  { yaw: -0.44, pitch: 0.56, distance: 7.3, explode: 0.44, gridOpacity: 0.72 }, // 1: Architecture
+  { yaw: 0.86, pitch: 0.44, distance: 7.0, explode: 0.18, gridOpacity: 0.92 }, // 2: Telemetry & Bench
+  { yaw: -0.92, pitch: 0.38, distance: 7.8, explode: 0.26, gridOpacity: 0.56 }, // 3: 15 Screens
+  { yaw: 0.34, pitch: 0.36, distance: 8.1, explode: 0.12, gridOpacity: 0.8 }, // 4: Security
+  { yaw: 0.0, pitch: 0.68, distance: 7.6, explode: 0.0, gridOpacity: 0.68 }, // 5: Download
 ];
 
 export class SentinelWorld {
@@ -125,15 +126,18 @@ export class SentinelWorld {
   private readonly raycaster = new THREE.Raycaster();
   private readonly pointerNdc = new THREE.Vector2();
   private readonly tempVec = new THREE.Vector3();
+  private readonly haloWorldVec = new THREE.Vector3();
   private readonly activePointers = new Map<number, { x: number; y: number }>();
 
   private mode: SentinelMode = 'overview';
   private quality: QualityTier = 'high';
-  private actIndex = 0;
+  private actFloat = 0;
   private scrollProgress = 0;
   private inspectMode = false;
+  private autoRotate = true;
   private explodedTarget = false;
   private activeSubsystem: SubsystemId | null = null;
+  private hoveredSubsystem: SubsystemId | null = null;
 
   // Smooth camera spherical state
   private targetYaw = ACT_POSES[0]!.yaw;
@@ -152,12 +156,14 @@ export class SentinelWorld {
   private velPitch = 0;
   private currentExplode = 0;
 
-  // Dynamic viewport center offset for Hero stage alignment
+  // Dynamic viewport center offset for Hero stage & 3D Lab alignment
   private viewOffX = 0;
   private viewOffY = 0;
 
   // Pointer & pinch tracking
   private isDragging = false;
+  private isPinching = false;
+  private didPinch = false;
   private dragDist = 0;
   private lastPointerX = 0;
   private lastPointerY = 0;
@@ -181,6 +187,7 @@ export class SentinelWorld {
   private startTime = performance.now();
   private lastFrameTime = performance.now();
   private fanAngle = 0;
+  private contextLost = false;
   private disposed = false;
   private cleanupFns: Array<() => void> = [];
 
@@ -201,14 +208,14 @@ export class SentinelWorld {
     this.renderer.setPixelRatio(this.getEffectivePixelRatio());
     this.renderer.setSize(width, height, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
+    this.renderer.toneMappingExposure = 1.18;
     this.renderer.setClearColor(0x07090d, 1);
     this.renderer.domElement.className = 'world-canvas';
     this.renderer.domElement.setAttribute('aria-hidden', 'true');
     hostEl.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(0x07090d, 0.036);
+    this.scene.fog = new THREE.FogExp2(0x07090d, 0.032);
 
     // Studio IBL Reflections via RoomEnvironment
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
@@ -217,15 +224,15 @@ export class SentinelWorld {
     this.scene.environment = this.envRT.texture;
     roomEnv.dispose();
 
-    this.camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 90);
+    this.camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 110);
 
     // Three-point studio lighting + dynamic subsystem point light
-    const ambient = new THREE.AmbientLight(0xcdd9ec, 0.45);
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
+    const ambient = new THREE.AmbientLight(0xcdd9ec, 0.48);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.9);
     keyLight.position.set(7, 11, 8);
-    const rimLight = new THREE.DirectionalLight(0x78b2f5, 0.95);
+    const rimLight = new THREE.DirectionalLight(0x78b2f5, 0.98);
     rimLight.position.set(-8, 4, -7);
-    this.accentLight = new THREE.PointLight(0x0a84ff, 2.3, 18, 1.5);
+    this.accentLight = new THREE.PointLight(0x0a84ff, 2.35, 19, 1.5);
     this.accentLight.position.set(0, 2.1, 0);
     this.scene.add(ambient, keyLight, rimLight, this.accentLight);
 
@@ -236,20 +243,20 @@ export class SentinelWorld {
     // Infinite GLSL Telemetry Grid Floor
     const gridPack = createTelemetryGridMaterial(0x0a84ff);
     this.gridUniforms = gridPack.uniforms;
-    this.gridMesh = new THREE.Mesh(new THREE.PlaneGeometry(42, 42, 1, 1), gridPack.material);
+    this.gridMesh = new THREE.Mesh(new THREE.PlaneGeometry(46, 46, 1, 1), gridPack.material);
     this.gridMesh.rotation.x = -Math.PI / 2;
-    this.gridMesh.position.y = -1.15;
+    this.gridMesh.position.y = -1.18;
     this.scene.add(this.gridMesh);
 
     // GLSL Particle Telemetry Field
-    const pCount = isNarrow ? 520 : 1000;
+    const pCount = isNarrow ? 480 : 1000;
     const pPos = new Float32Array(pCount * 3);
     const pSize = new Float32Array(pCount);
     const pPhase = new Float32Array(pCount);
     const pColor = new Float32Array(pCount * 3);
     const palette = [new THREE.Color(0x0a84ff), new THREE.Color(0x64b5f6), new THREE.Color(0x32d74b)];
     for (let i = 0; i < pCount; i += 1) {
-      const r = 2.8 + Math.random() * 7.8;
+      const r = 2.8 + Math.random() * 8.2;
       const theta = Math.random() * Math.PI * 2;
       pPos[i * 3] = Math.cos(theta) * r;
       pPos[i * 3 + 1] = (Math.random() - 0.38) * 4.4;
@@ -285,7 +292,6 @@ export class SentinelWorld {
     if (!el) return;
 
     const onDown = (e: PointerEvent) => {
-      // Do not steal clicks from buttons inside the stage HUD
       const target = e.target as HTMLElement | null;
       if (target && target.closest('button, a, [data-interactive-ui]')) return;
       this.handlePointerDown(e, el);
@@ -298,6 +304,7 @@ export class SentinelWorld {
     };
     const onLeave = () => {
       this.hoverPaused = false;
+      this.setHoveredSubsystem(null);
     };
 
     el.addEventListener('pointerdown', onDown);
@@ -315,6 +322,10 @@ export class SentinelWorld {
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);
     });
+
+    if (this.reducedMotion) {
+      this.renderFrame(performance.now());
+    }
   }
 
   public setHoverPaused(paused: boolean, snapInertia = false): void {
@@ -323,6 +334,22 @@ export class SentinelWorld {
       this.velYaw = 0;
       this.velPitch = 0;
     }
+  }
+
+  public setHoveredSubsystem(id: SubsystemId | null): void {
+    if (this.hoveredSubsystem === id) return;
+    this.hoveredSubsystem = id;
+    this.callbacks.onHoverSubsystem?.(id);
+    if (this.reducedMotion) this.renderFrame(performance.now());
+  }
+
+  public setAutoRotate(enabled: boolean): void {
+    this.autoRotate = enabled;
+    if (this.reducedMotion) this.renderFrame(performance.now());
+  }
+
+  public getAutoRotate(): boolean {
+    return this.autoRotate;
   }
 
   public setMode(mode: SentinelMode): void {
@@ -341,27 +368,35 @@ export class SentinelWorld {
 
   public setInspectMode(enabled: boolean): void {
     this.inspectMode = enabled;
+    this.activePointers.clear();
+    this.isDragging = false;
+    this.isPinching = false;
+    this.didPinch = false;
+    this.velYaw = 0;
+    this.velPitch = 0;
     this.renderer.domElement.style.pointerEvents = enabled ? 'auto' : 'none';
     if (!enabled) {
       this.userZoomDelta = 0;
+      this.userYawOffset = 0;
+      this.userPitchOffset = 0;
+      this.setHoveredSubsystem(null);
     }
     if (this.reducedMotion) this.renderFrame(performance.now());
   }
 
-  public focusSubsystem(id: SubsystemId | null): void {
+  public focusSubsystem(id: SubsystemId | null, restoreActPose = true): void {
     this.activeSubsystem = id;
     if (id) {
       const spec = SUBSYSTEM_SPECS[id];
       this.setMode(spec.mode);
-      // Reset manual orbit offsets cleanly to glide to the focused angle
       this.userYawOffset = 0;
       this.userPitchOffset = 0;
       this.userZoomDelta = 0;
       this.targetYaw = spec.focusYaw;
       this.targetPitch = spec.focusPitch;
       this.targetDistance = spec.focusDistance;
-    } else {
-      const pose = ACT_POSES[this.actIndex] ?? ACT_POSES[0]!;
+    } else if (restoreActPose) {
+      const pose = this.sampleActPose(this.actFloat);
       this.targetYaw = pose.yaw;
       this.targetPitch = pose.pitch;
       this.targetDistance = pose.distance;
@@ -370,19 +405,20 @@ export class SentinelWorld {
   }
 
   public zoomBy(delta: number): void {
-    this.userZoomDelta = Math.max(-2.6, Math.min(3.4, this.userZoomDelta + delta));
+    this.userZoomDelta = Math.max(-2.6, Math.min(4.2, this.userZoomDelta + delta));
     if (this.reducedMotion) this.renderFrame(performance.now());
   }
 
   public resetCamera(): void {
     this.activeSubsystem = null;
+    this.hoveredSubsystem = null;
     this.userYawOffset = 0;
     this.userPitchOffset = 0;
     this.userZoomDelta = 0;
     this.autoYaw = 0;
     this.velYaw = 0;
     this.velPitch = 0;
-    const pose = ACT_POSES[this.actIndex] ?? ACT_POSES[0]!;
+    const pose = this.sampleActPose(this.actFloat);
     this.targetYaw = pose.yaw;
     this.targetPitch = pose.pitch;
     this.targetDistance = pose.distance;
@@ -390,11 +426,11 @@ export class SentinelWorld {
     if (this.reducedMotion) this.renderFrame(performance.now());
   }
 
-  public setScrollState(actIndex: number, progress: number): void {
-    this.actIndex = Math.max(0, Math.min(ACT_POSES.length - 1, actIndex));
-    this.scrollProgress = Math.max(0, Math.min(1, progress));
+  public setScrollState(scrollProgress: number, actFloat?: number): void {
+    this.scrollProgress = Math.max(0, Math.min(1, scrollProgress));
+    this.actFloat = Math.max(0, Math.min(ACT_POSES.length - 1, actFloat ?? this.scrollProgress * (ACT_POSES.length - 1)));
     if (!this.activeSubsystem && !this.inspectMode) {
-      const pose = ACT_POSES[this.actIndex]!;
+      const pose = this.sampleActPose(this.actFloat);
       this.targetYaw = pose.yaw;
       this.targetPitch = pose.pitch;
       this.targetDistance = pose.distance;
@@ -412,6 +448,7 @@ export class SentinelWorld {
     this.renderer.setPixelRatio(this.getEffectivePixelRatio());
     this.particleUniforms.uPixelRatio.value = this.getEffectivePixelRatio();
     this.particles.visible = tier === 'high' || window.innerWidth >= 480;
+    this.rig.exhaustPlume.visible = tier === 'high';
     if (this.reducedMotion) this.renderFrame(performance.now());
   }
 
@@ -419,9 +456,33 @@ export class SentinelWorld {
     return this.quality;
   }
 
+  public forceFrameSync(): void {
+    if (!this.disposed && !this.contextLost) {
+      this.renderFrame(performance.now());
+    }
+  }
+
+  private sampleActPose(actFloat: number): ActPose {
+    const maxIdx = ACT_POSES.length - 1;
+    const clamped = Math.max(0, Math.min(maxIdx, actFloat));
+    const idx0 = Math.floor(clamped);
+    const idx1 = Math.min(maxIdx, idx0 + 1);
+    const rawT = clamped - idx0;
+    const t = rawT * rawT * (3 - 2 * rawT);
+    const a = ACT_POSES[idx0]!;
+    const b = ACT_POSES[idx1]!;
+    return {
+      yaw: THREE.MathUtils.lerp(a.yaw, b.yaw, t),
+      pitch: THREE.MathUtils.lerp(a.pitch, b.pitch, t),
+      distance: THREE.MathUtils.lerp(a.distance, b.distance, t),
+      explode: THREE.MathUtils.lerp(a.explode, b.explode, t),
+      gridOpacity: THREE.MathUtils.lerp(a.gridOpacity, b.gridOpacity, t),
+    };
+  }
+
   private getEffectivePixelRatio(): number {
     const raw = window.devicePixelRatio || 1;
-    if (this.quality === 'eco') return Math.min(raw, 1.15);
+    if (this.quality === 'eco') return Math.min(raw, 1.25);
     return Math.min(raw, window.innerWidth < 768 ? 1.5 : 2);
   }
 
@@ -445,7 +506,7 @@ export class SentinelWorld {
     const canvas = this.renderer.domElement;
 
     const onResize = () => {
-      if (this.disposed) return;
+      if (this.disposed || this.contextLost) return;
       const w = Math.max(window.innerWidth, 320);
       const h = Math.max(window.innerHeight, 320);
       this.renderer.setPixelRatio(this.getEffectivePixelRatio());
@@ -457,7 +518,6 @@ export class SentinelWorld {
     };
     window.addEventListener('resize', onResize);
 
-    // Direct canvas interaction when Inspect Mode is active
     const onCanvasDown = (e: PointerEvent) => {
       if (!this.inspectMode) return;
       this.handlePointerDown(e, canvas);
@@ -476,9 +536,8 @@ export class SentinelWorld {
       this.zoomBy(e.deltaY * 0.003);
     };
 
-    // Gentle global cursor parallax (frozen while aiming inside stage/pins for rock-solid clicking)
     const onGlobalPointer = (e: PointerEvent) => {
-      if (this.hoverPaused || this.isDragging) return;
+      if (this.hoverPaused || this.isDragging || this.isPinching) return;
       const w = window.innerWidth || 1;
       const h = window.innerHeight || 1;
       this.parallaxX = (e.clientX / w) * 2 - 1;
@@ -488,7 +547,7 @@ export class SentinelWorld {
     const onVisibility = () => {
       if (document.hidden) {
         this.stopLoop();
-      } else if (!this.reducedMotion && !this.disposed) {
+      } else if (!this.reducedMotion && !this.disposed && !this.contextLost) {
         this.lastFrameTime = performance.now();
         this.startLoop();
       }
@@ -496,14 +555,28 @@ export class SentinelWorld {
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
+      this.contextLost = true;
       this.stopLoop();
+      canvas.style.display = 'none';
       this.callbacks.onContextLost?.();
+    };
+
+    const onContextRestored = () => {
+      this.contextLost = false;
+      canvas.style.display = 'block';
+      this.callbacks.onContextRestored?.();
+      this.lastFrameTime = performance.now();
+      this.renderFrame(this.lastFrameTime);
+      if (!this.reducedMotion && !this.disposed) {
+        this.startLoop();
+      }
     };
 
     canvas.addEventListener('pointerdown', onCanvasDown);
     canvas.addEventListener('pointermove', onCanvasMove);
     canvas.addEventListener('wheel', onCanvasWheel, { passive: false });
     canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
     window.addEventListener('pointerup', onCanvasUp);
     window.addEventListener('pointercancel', onCanvasUp);
     window.addEventListener('pointermove', onGlobalPointer, { passive: true });
@@ -515,6 +588,7 @@ export class SentinelWorld {
       canvas.removeEventListener('pointermove', onCanvasMove);
       canvas.removeEventListener('wheel', onCanvasWheel);
       canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('pointerup', onCanvasUp);
       window.removeEventListener('pointercancel', onCanvasUp);
       window.removeEventListener('pointermove', onGlobalPointer);
@@ -532,10 +606,16 @@ export class SentinelWorld {
 
     if (this.activePointers.size === 1) {
       this.isDragging = true;
+      this.isPinching = false;
+      this.didPinch = false;
       this.dragDist = 0;
       this.lastPointerX = e.clientX;
       this.lastPointerY = e.clientY;
-    } else if (this.activePointers.size === 2) {
+    } else if (this.activePointers.size >= 2) {
+      this.isPinching = true;
+      this.didPinch = true;
+      this.velYaw = 0;
+      this.velPitch = 0;
       const pts = Array.from(this.activePointers.values());
       this.lastPinchDist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
     }
@@ -546,16 +626,16 @@ export class SentinelWorld {
       this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     }
 
-    if (this.activePointers.size === 2) {
+    if (this.activePointers.size >= 2) {
       const pts = Array.from(this.activePointers.values());
       const dist = Math.hypot(pts[0]!.x - pts[1]!.x, pts[0]!.y - pts[1]!.y);
       const delta = this.lastPinchDist - dist;
       this.lastPinchDist = dist;
-      this.zoomBy(delta * 0.015);
+      this.zoomBy(delta * 0.016);
       return;
     }
 
-    if (this.isDragging) {
+    if (this.isDragging && !this.isPinching) {
       const dx = e.clientX - this.lastPointerX;
       const dy = e.clientY - this.lastPointerY;
       this.dragDist += Math.hypot(dx, dy);
@@ -575,14 +655,28 @@ export class SentinelWorld {
     // Raycast hover detection on 3D hardware parts
     const hit = this.pickSubsystem(e.clientX, e.clientY);
     targetEl.style.cursor = hit ? 'pointer' : 'grab';
-    this.callbacks.onHoverSubsystem?.(hit);
+    this.setHoveredSubsystem(hit);
   }
 
   private handlePointerUp(e: PointerEvent): void {
     this.activePointers.delete(e.pointerId);
-    if (this.isDragging && this.activePointers.size === 0) {
+
+    if (this.isPinching && this.activePointers.size === 1) {
+      // Seamlessly hand off remaining finger without snapping camera
+      const remaining = Array.from(this.activePointers.values())[0]!;
+      this.lastPointerX = remaining.x;
+      this.lastPointerY = remaining.y;
+      this.isPinching = false;
+      this.isDragging = true;
+      return;
+    }
+
+    if (this.activePointers.size === 0) {
+      const shouldPick = this.isDragging && !this.didPinch && this.dragDist < 7;
       this.isDragging = false;
-      if (this.dragDist < 7) {
+      this.isPinching = false;
+      this.didPinch = false;
+      if (shouldPick) {
         const hit = this.pickSubsystem(e.clientX, e.clientY);
         if (hit) {
           this.focusSubsystem(hit);
@@ -607,9 +701,9 @@ export class SentinelWorld {
   }
 
   private startLoop(): void {
-    if (this.rafId !== null) return;
+    if (this.rafId !== null || this.contextLost) return;
     const tick = (now: number) => {
-      if (this.disposed) return;
+      if (this.disposed || this.contextLost) return;
       this.renderFrame(now);
       this.rafId = requestAnimationFrame(tick);
     };
@@ -624,48 +718,74 @@ export class SentinelWorld {
   }
 
   private renderFrame(now: number): void {
-    const dt = Math.min(0.05, (now - this.lastFrameTime) * 0.001);
+    if (this.contextLost) return;
+    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrameTime) * 0.001));
     this.lastFrameTime = now;
     const t = (now - this.startTime) * 0.001;
     const style = MODE_STYLES[this.mode];
-    const pose = ACT_POSES[this.actIndex] ?? ACT_POSES[0]!;
+    const pose = this.sampleActPose(this.actFloat);
+
+    // Frame-rate independent exponential smoothing
+    const damp = this.reducedMotion ? 1 : 1 - Math.exp(-9.2 * dt);
 
     // Inertia damping when user releases orbit drag
-    if (!this.isDragging) {
-      this.userYawOffset += this.velYaw;
-      this.userPitchOffset = Math.max(-0.42, Math.min(0.75, this.userPitchOffset + this.velPitch));
-      this.velYaw *= 0.91;
-      this.velPitch *= 0.91;
+    if (!this.isDragging && !this.isPinching) {
+      const decay = Math.pow(0.06, dt);
+      this.userYawOffset += this.velYaw * (dt * 60);
+      this.userPitchOffset = Math.max(-0.42, Math.min(0.75, this.userPitchOffset + this.velPitch * (dt * 60)));
+      this.velYaw *= decay;
+      this.velPitch *= decay;
     }
 
-    // Dynamic viewport framing: center 3D rig neatly inside Hero stage frame on Act 0!
+    // Dynamic viewport framing across Desktop, Tablet, Portrait & Landscape Mobile
     const w = Math.max(window.innerWidth, 320);
     const h = Math.max(window.innerHeight, 320);
+    const tanHalfFov = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
     let desiredOffX = 0;
     let desiredOffY = 0;
-    let stageScaleAdjust = 1.0;
+    let computedFitDist = 0;
 
-    if (!this.inspectMode && this.stageTargetEl && window.scrollY < h * 0.85) {
+    if (!this.inspectMode && this.stageTargetEl) {
       const rect = this.stageTargetEl.getBoundingClientRect();
-      if (rect.width > 120 && rect.height > 120 && rect.bottom > 40 && rect.top < h - 20) {
+      if (rect.width > 120 && rect.height > 120 && rect.bottom > 68 && rect.top < h - 20) {
         const cx = rect.left + rect.width * 0.5;
         const cy = rect.top + rect.height * 0.5;
-        const blend = Math.max(0, 1 - window.scrollY / (h * 0.65));
+        const exitFrac = Math.min(1, Math.max(0, (rect.bottom - 70) / 150));
+        const enterFrac = Math.min(1, Math.max(0, (h - 20 - rect.top) / 100));
+        const blend = Math.min(exitFrac, enterFrac);
+
         desiredOffX = (w * 0.5 - cx) * blend;
         desiredOffY = (h * 0.5 - cy) * blend;
 
-        // Adapt camera distance so rig fits cleanly inside narrow or short stage windows
-        const minDim = Math.min(rect.width, rect.height);
-        stageScaleAdjust = Math.max(1.0, Math.min(1.52, 470 / minDim));
+        // Exact angular fit for the rig inside #hero-stage across all aspect ratios
+        const pxPerUnitMax = Math.min((rect.width * 0.84) / 4.95, (rect.height * 0.72) / 3.55);
+        const fitDist = h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax));
+        computedFitDist = fitDist * blend;
       }
-    } else if (w < 640) {
-      stageScaleAdjust = 1.32;
-      if (this.inspectMode) {
-        desiredOffY = 48;
+    } else if (this.inspectMode) {
+      // Safe open canvas area in 3D Lab excluding top/bottom HUD overlays
+      const isCompactH = h <= 540;
+      const isNarrowW = w <= 640;
+      const topSafe = isNarrowW ? 120 : isCompactH ? 76 : 74;
+      const bottomSafe = isNarrowW ? 185 : isCompactH ? 96 : w <= 1024 ? 195 : 140;
+      const availW = w * (w > 1024 ? 0.76 : 0.9);
+      const availH = Math.max(160, h - topSafe - bottomSafe);
+      const safeCenterY = topSafe + availH * 0.5;
+
+      desiredOffX = w > 1024 ? -w * 0.055 : 0;
+      desiredOffY = h * 0.5 - safeCenterY;
+
+      const pxPerUnitMax = Math.min(availW / 4.75, availH / 3.4);
+      computedFitDist = h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax));
+      if (this.activeSubsystem) {
+        computedFitDist *= 0.85;
       }
+    } else if (w < 768) {
+      // Background scroll choreography on narrow screens
+      const pxPerUnitMax = (w * 0.84) / 4.8;
+      computedFitDist = h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax));
     }
 
-    const damp = this.reducedMotion ? 1 : 0.12;
     this.viewOffX += (desiredOffX - this.viewOffX) * damp;
     this.viewOffY += (desiredOffY - this.viewOffY) * damp;
 
@@ -676,12 +796,13 @@ export class SentinelWorld {
     }
 
     // Smooth camera spherical coordinates
-    if (!this.reducedMotion && !this.isDragging && !this.activeSubsystem && !this.hoverPaused) {
+    if (!this.reducedMotion && this.autoRotate && !this.isDragging && !this.isPinching && !this.activeSubsystem && !this.hoverPaused) {
       this.autoYaw += dt * 0.085;
     }
-    const goalYaw = this.targetYaw + this.userYawOffset + this.autoYaw + this.parallaxX * 0.1;
-    const goalPitch = Math.max(0.16, Math.min(1.22, this.targetPitch + this.userPitchOffset - this.parallaxY * 0.06));
-    const goalDist = Math.max(3.9, Math.min(12.2, (this.targetDistance + this.userZoomDelta) * stageScaleAdjust));
+    const goalYaw = this.targetYaw + this.userYawOffset + this.autoYaw + this.parallaxX * 0.09;
+    const goalPitch = Math.max(0.16, Math.min(1.22, this.targetPitch + this.userPitchOffset - this.parallaxY * 0.055));
+    const effectiveBaseDist = Math.max(this.targetDistance, computedFitDist);
+    const goalDist = Math.max(3.9, Math.min(20.0, effectiveBaseDist + this.userZoomDelta));
 
     this.currentYaw += (goalYaw - this.currentYaw) * damp;
     this.currentPitch += (goalPitch - this.currentPitch) * damp;
@@ -690,19 +811,19 @@ export class SentinelWorld {
     const cosP = Math.cos(this.currentPitch);
     this.camera.position.set(
       Math.sin(this.currentYaw) * cosP * this.currentDistance,
-      Math.sin(this.currentPitch) * this.currentDistance + 0.18,
+      Math.sin(this.currentPitch) * this.currentDistance + 0.16,
       Math.cos(this.currentYaw) * cosP * this.currentDistance,
     );
-    this.camera.lookAt(0, this.currentExplode * 0.35, 0);
+    this.camera.lookAt(0, this.currentExplode * 0.34, 0);
 
     // Exploded View Strata Separation
-    const targetExplode = this.explodedTarget ? 1.0 : this.inspectMode ? 0.18 : pose.explode;
+    const targetExplode = this.explodedTarget ? 1.0 : this.inspectMode ? 0.16 : pose.explode;
     this.currentExplode += (targetExplode - this.currentExplode) * damp;
-    this.rig.baseLayer.position.y = -this.currentExplode * 0.62;
+    this.rig.baseLayer.position.y = -this.currentExplode * 0.58;
     this.rig.pcbLayer.position.y = -this.currentExplode * 0.12;
-    this.rig.siliconLayer.position.y = this.currentExplode * 0.52;
-    this.rig.coolingLayer.position.y = this.currentExplode * 1.24;
-    this.rig.shieldLayer.position.y = this.currentExplode * 0.36;
+    this.rig.siliconLayer.position.y = this.currentExplode * 0.48;
+    this.rig.coolingLayer.position.y = this.currentExplode * 1.12;
+    this.rig.shieldLayer.position.y = this.currentExplode * 0.34;
 
     // Telemetry-driven animations
     const cpuNorm = Math.min(1, Math.max(0.05, this.telemetry.cpuPercent / 100));
@@ -713,7 +834,7 @@ export class SentinelWorld {
     this.rig.cpuCoreMeshes.forEach((chip, idx) => {
       const mat = chip.material as THREE.MeshStandardMaterial;
       const spreadVal = (this.telemetry.coreSpread[idx % this.telemetry.coreSpread.length] ?? 15) / 100;
-      const pulse = this.reducedMotion ? 0.6 : 0.65 + 0.35 * Math.sin(t * (2.2 + cpuNorm * 4.0) + idx * 0.55);
+      const pulse = this.reducedMotion ? 0.65 : 0.65 + 0.35 * Math.sin(t * (2.2 + cpuNorm * 4.0) + idx * 0.55);
       mat.emissiveIntensity = 0.28 + spreadVal * 1.35 * pulse;
       chip.scale.y = 0.85 + spreadVal * 0.45;
     });
@@ -722,15 +843,23 @@ export class SentinelWorld {
     this.rig.gpuDieUniforms.uTime.value = t;
     this.rig.gpuDieUniforms.uLoad.value = gpuNorm;
 
+    // Animated PCB Bus Flow Conduits
+    for (const busU of this.rig.busUniforms) {
+      busU.uTime.value = t;
+      busU.uSpeed.value = 0.7 + cpuNorm * 2.1 + gpuNorm * 1.1;
+      busU.uIntensity.value = this.telemetry.dgpuSleep ? 0.42 : 0.65 + cpuNorm * 0.45;
+    }
+
     // Copper heatpipe thermal warmth
     this.rig.heatpipeMat.emissive.setRGB(0.24 + thermNorm * 0.65, 0.08 + thermNorm * 0.22, 0.02);
     this.rig.heatpipeMat.emissiveIntensity = 0.28 + thermNorm * 1.1;
 
-    // NVMe & WLAN activity LEDs
+    // NVMe & WLAN & Battery activity LEDs
     this.rig.nvmeBarMat.emissiveIntensity = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 3.8));
     this.rig.wlanLedMat.emissiveIntensity = 0.45 + 0.55 * (0.5 + 0.5 * Math.cos(t * 2.9));
+    this.rig.batteryLedMat.emissiveIntensity = this.telemetry.dgpuSleep ? 0.95 : 0.55;
 
-    // Spinning axial fan proportional to fanRpmRatio
+    // Spinning axial fan + thermal exhaust plume proportional to fanRpmRatio & temperature
     if (!this.reducedMotion) {
       this.fanAngle += dt * (2.5 + this.telemetry.fanRpmRatio * 20.0);
       this.rig.fanRotor.rotation.y = -this.fanAngle;
@@ -738,30 +867,60 @@ export class SentinelWorld {
       this.rig.rings[0]!.rotation.z = t * style.ringSpeed;
       this.rig.rings[1]!.rotation.z = -t * style.ringSpeed * 0.68;
       this.rig.rings[2]!.rotation.z = t * style.ringSpeed * 0.42;
+
+      if (this.rig.exhaustPlume.visible) {
+        const pos = this.rig.exhaustPositions;
+        const seeds = this.rig.exhaustSeeds;
+        const speed = 0.55 + this.telemetry.fanRpmRatio * 1.85;
+        for (let i = 0; i < seeds.length; i += 1) {
+          const life = (t * speed * 0.65 + seeds[i]!) % 1;
+          pos[i * 3] = -1.06 + seeds[i]! * 2.12 + Math.sin(t * 2.2 + i) * 0.05;
+          pos[i * 3 + 1] = 0.28 + life * (0.28 + thermNorm * 0.35);
+          pos[i * 3 + 2] = -1.36 - life * (0.7 + this.telemetry.fanRpmRatio * 0.75);
+        }
+        (this.rig.exhaustPlume.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
+        this.rig.exhaustMat.color.setRGB(0.22 + thermNorm * 0.76, 0.74 - thermNorm * 0.25, 0.98 - thermNorm * 0.78);
+        this.rig.exhaustMat.opacity = 0.16 + this.telemetry.fanRpmRatio * 0.48;
+      }
     }
 
     // Ring & Shield Dome scale + opacity transitions
     const curScale = this.rig.rings[0]!.scale.x;
-    const goalRingScale = style.shieldScale + this.currentExplode * 0.14;
+    const goalRingScale = style.shieldScale + this.currentExplode * 0.12;
     this.rig.rings[0]!.scale.setScalar(curScale + (goalRingScale - curScale) * damp);
 
     this.rig.shieldUniforms.uTime.value = t;
     const curShieldOp = this.rig.shieldUniforms.uOpacity.value;
-    const goalShieldOp = this.activeSubsystem === 'shield' ? 0.64 : style.shieldOpacity;
+    const goalShieldOp = this.activeSubsystem === 'shield' ? 0.62 : style.shieldOpacity;
     this.rig.shieldUniforms.uOpacity.value = curShieldOp + (goalShieldOp - curShieldOp) * damp;
+
+    // Interactive Hover / Focus Halo Ring on 3D Hardware
+    const haloSub = this.hoveredSubsystem ?? this.activeSubsystem;
+    this.rig.root.updateMatrixWorld(true);
+    if (haloSub) {
+      const anchor = this.rig.subsystemAnchors[haloSub];
+      anchor.getWorldPosition(this.haloWorldVec);
+      this.rig.focusHalo.position.lerp(this.haloWorldVec, damp);
+      this.rig.focusHaloMat.color.set(SUBSYSTEM_SPECS[haloSub].accentHex);
+      const pulse = this.reducedMotion ? 0.55 : 0.45 + 0.25 * Math.sin(t * 4.5);
+      this.rig.focusHaloMat.opacity += (pulse - this.rig.focusHaloMat.opacity) * damp;
+      const haloScale = haloSub === 'shield' ? 2.6 : 1.0 + Math.sin(t * 3.0) * 0.08;
+      this.rig.focusHalo.scale.setScalar(haloScale);
+    } else {
+      this.rig.focusHaloMat.opacity += (0 - this.rig.focusHaloMat.opacity) * damp;
+    }
 
     // Telemetry Grid & Particle uniforms
     this.gridUniforms.uTime.value = t;
     this.gridUniforms.uPulseStrength.value = pose.gridOpacity * (0.6 + cpuNorm * 0.5);
     this.particleUniforms.uTime.value = t;
     this.particleUniforms.uSpeed.value = 0.65 + cpuNorm * 1.1;
-    this.particles.rotation.y = t * 0.022 + this.scrollProgress * 0.8;
+    this.particles.rotation.y = t * 0.022 + this.scrollProgress * 0.85;
 
     this.renderer.render(this.scene, this.camera);
 
     // Project 3D subsystem anchors to 2D coordinates for DOM pins
     if (this.callbacks.onHotspotsProjected) {
-      this.rig.root.updateMatrixWorld(true);
       const projected: HotspotProjection[] = [];
       (Object.keys(this.rig.subsystemAnchors) as SubsystemId[]).forEach((id) => {
         const anchor = this.rig.subsystemAnchors[id];

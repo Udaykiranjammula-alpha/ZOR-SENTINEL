@@ -15,6 +15,8 @@ import {
   Minimize2,
   Monitor,
   Network,
+  Pause,
+  Play,
   RotateCcw,
   ShieldCheck,
   Sparkles,
@@ -80,6 +82,11 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, t
   return node;
 }
 
+function formatVerifiedText(raw: string): string {
+  const cleaned = raw.replace(/^Verified:\s*/i, '').trim();
+  return /^Verified\b/i.test(cleaned) ? cleaned : `Verified: ${cleaned}`;
+}
+
 async function copyTextSafely(text: string): Promise<boolean> {
   if (navigator.clipboard?.writeText) {
     try {
@@ -105,6 +112,36 @@ async function copyTextSafely(text: string): Promise<boolean> {
   }
 }
 
+function renderSchematicFallbackSvg(): string {
+  return `
+    <svg class="stage-fallback-svg" viewBox="0 0 560 400" role="img" aria-label="2D ZOR Sentinel hardware architecture schematic">
+      <defs>
+        <linearGradient id="pcbGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#111827" />
+          <stop offset="100%" stop-color="#0b0f17" />
+        </linearGradient>
+      </defs>
+      <rect x="48" y="34" width="464" height="332" rx="22" fill="url(#pcbGrad)" stroke="rgba(56,189,248,0.35)" stroke-width="1.5" />
+      <circle cx="280" cy="200" r="154" fill="none" stroke="rgba(50,215,75,0.28)" stroke-width="1.5" stroke-dasharray="6 5" />
+      <rect x="86" y="138" width="128" height="128" rx="12" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.5" />
+      <text x="150" y="196" text-anchor="middle" fill="#e0f2fe" font-size="13" font-weight="600">16-CORE CPU</text>
+      <text x="150" y="216" text-anchor="middle" fill="#7dd3fc" font-size="10">PDH + psutil</text>
+      <rect x="260" y="88" width="126" height="96" rx="12" fill="rgba(10,132,255,0.14)" stroke="#0a84ff" stroke-width="1.5" />
+      <text x="323" y="132" text-anchor="middle" fill="#dbeafe" font-size="13" font-weight="600">HYBRID GPU</text>
+      <text x="323" y="150" text-anchor="middle" fill="#93c5fd" font-size="10">DXGI + NVML</text>
+      <rect x="266" y="214" width="120" height="72" rx="10" fill="rgba(167,139,250,0.14)" stroke="#a78bfa" stroke-width="1.5" />
+      <text x="326" y="246" text-anchor="middle" fill="#ede9fe" font-size="12" font-weight="600">NVMe IOCTL</text>
+      <text x="326" y="264" text-anchor="middle" fill="#c4b5fd" font-size="10">Prop 51 + SMART</text>
+      <rect x="200" y="48" width="160" height="28" rx="8" fill="rgba(245,158,11,0.16)" stroke="#f59e0b" stroke-width="1.2" />
+      <text x="280" y="66" text-anchor="middle" fill="#fde68a" font-size="10.5" font-weight="600">LHM v0.9.6 + VAPOR FAN</text>
+      <rect x="412" y="142" width="76" height="116" rx="10" fill="rgba(45,212,191,0.12)" stroke="#2dd4bf" stroke-width="1.3" />
+      <text x="450" y="196" text-anchor="middle" fill="#ccfbf1" font-size="11" font-weight="600">WLAN</text>
+      <text x="450" y="214" text-anchor="middle" fill="#99f6e4" font-size="9.5">Battery IOCTL</text>
+      <text x="280" y="346" text-anchor="middle" fill="#86efac" font-size="10.5" font-family="monospace">127.0.0.1 LOOPBACK · 2D ARCHITECTURAL FALLBACK</text>
+    </svg>
+  `;
+}
+
 function buildApp(): void {
   const root = document.getElementById('app');
   if (!root) return;
@@ -113,23 +150,24 @@ function buildApp(): void {
     <div id="world-host" class="world-host"></div>
     <div id="hotspot-layer" class="hotspot-layer" aria-hidden="false"></div>
 
-    <div id="inspect-hud" class="inspect-hud" aria-label="Full-screen 3D hardware inspector">
+    <div id="inspect-hud" class="inspect-hud" role="dialog" aria-modal="true" aria-label="Full-screen 3D hardware inspector">
       <div class="inspect-topbar">
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-          <span class="pill tnum"><span class="live-dot"></span>3D Hardware Lab · 360° Inspect</span>
-          <span class="pill tnum" id="inspect-mode-pill">${MODE_LABELS.overview.status}</span>
+        <div class="inspect-pills">
+          <span class="pill tnum"><span class="live-dot"></span>3D Hardware Lab</span>
+          <span class="pill tnum hide-xs-pill" id="inspect-mode-pill">${MODE_LABELS.overview.status}</span>
         </div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
-          <button type="button" class="btn btn-sm" id="inspect-explode-btn">Explode Layers</button>
+        <div class="inspect-actions">
+          <button type="button" class="btn btn-sm" id="inspect-explode-btn" aria-pressed="false">Explode Layers</button>
+          <button type="button" class="btn btn-sm" id="inspect-orbit-btn" aria-pressed="true">Orbit: Auto</button>
           <button type="button" class="btn btn-sm" id="inspect-quality-btn">Quality: Auto</button>
-          <button type="button" class="btn btn-sm" id="inspect-reset-btn">Reset Camera</button>
+          <button type="button" class="btn btn-sm" id="inspect-reset-btn">Reset</button>
           <button type="button" class="btn btn-sm btn-primary" id="inspect-exit-btn">Exit 3D Lab</button>
         </div>
       </div>
 
       <div class="inspect-bottom">
         <div class="inspect-card" id="inspect-sub-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <div class="inspect-card-head">
             <span class="section-kicker" id="inspect-sub-code" style="margin:0;">INTERACTIVE RIG</span>
             <div style="display:inline-flex;align-items:center;gap:6px;">
               <span class="pill tnum" id="inspect-sub-latency">Click any 3D pin</span>
@@ -143,12 +181,13 @@ function buildApp(): void {
             </p>
             <div class="api-chips" id="inspect-sub-apis"></div>
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px;" id="inspect-sub-nav"></div>
+          <div class="inspect-sub-nav" id="inspect-sub-nav"></div>
         </div>
 
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
+        <div class="inspect-bottom-right" id="inspect-bottom-right">
           <div class="mode-bar" role="group" aria-label="3D inspector modes" id="inspect-mode-bar"></div>
-          <div style="display:flex;gap:6px;">
+          <div class="inspect-zoom-row">
+            <span class="pill tnum hide-xs-pill" style="font-size:10.5px;">Keys: E Explode · O Orbit · R Reset · 1–6 Pin</span>
             <button type="button" class="btn btn-sm" id="inspect-zoom-out" aria-label="Zoom out"></button>
             <button type="button" class="btn btn-sm" id="inspect-zoom-in" aria-label="Zoom in"></button>
           </div>
@@ -160,13 +199,14 @@ function buildApp(): void {
 
     <div class="site-layer">
       <header class="shell-nav">
+        <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
         <div class="container nav-inner">
           <a href="#top" class="brand">
             <span class="brand-mark" id="nav-logo"></span>
             <span>ZOR Sentinel</span>
           </a>
 
-          <nav class="nav-links" aria-label="Site sections">
+          <nav class="nav-links" aria-label="Site sections" id="nav-links">
             <a href="#architecture">Engine</a>
             <a href="#telemetry">Benchmarks</a>
             <a href="#gallery">15 Screens</a>
@@ -211,7 +251,7 @@ function buildApp(): void {
               </h1>
               <p class="hero-sub">
                 Inspect live CPU boost clocks, hybrid Intel/AMD/NVIDIA VRAM, NVMe IOCTL temperatures, native Wi-Fi link stats,
-                dual-battery health, and safe process control from one local-first Windows utility—explored here through an interactive full-viewport Three.js hardware core.
+                dual-battery health, and safe process control from one local-first Windows utility—explored here in interactive Three.js 3D.
               </p>
               <div class="hero-cta-row">
                 <a class="btn btn-accent" href="${DEFAULT_RELEASE.downloadUrl}" id="hero-download">
@@ -225,24 +265,26 @@ function buildApp(): void {
               <div class="hero-meta">
                 <div class="hero-stat">
                   <strong class="tnum">0.468%</strong>
-                  <span>Measured idle backend CPU</span>
+                  <span>Idle backend CPU</span>
                 </div>
                 <div class="hero-stat">
                   <strong class="tnum">~34.8 ms</strong>
-                  <span>Full 1s telemetry tick</span>
+                  <span>Full 1s fast tick</span>
                 </div>
                 <div class="hero-stat">
                   <strong class="tnum">127.0.0.1</strong>
-                  <span>Zero-cloud + Tailscale ready</span>
+                  <span>Zero-cloud + Tailscale</span>
                 </div>
               </div>
             </div>
 
             <div class="stage-frame" id="hero-stage" aria-label="Interactive Three.js 3D hardware rig viewport">
-              <div class="stage-top-bar">
+              ${renderSchematicFallbackSvg()}
+
+              <div class="stage-top-bar" id="stage-top-bar">
                 <span class="pill tnum" id="stage-status">${MODE_LABELS.overview.status}</span>
                 <div class="stage-top-actions">
-                  <button type="button" class="stage-icon-btn" id="stage-explode-btn" title="Separate 3D hardware layers"></button>
+                  <button type="button" class="stage-icon-btn" id="stage-explode-btn" title="Separate 3D hardware layers" aria-pressed="false"></button>
                   <button type="button" class="stage-icon-btn" id="stage-zoom-out" aria-label="Zoom out 3D rig"></button>
                   <button type="button" class="stage-icon-btn" id="stage-zoom-in" aria-label="Zoom in 3D rig"></button>
                   <button type="button" class="stage-icon-btn" id="stage-reset-btn" aria-label="Reset 3D camera"></button>
@@ -258,9 +300,9 @@ function buildApp(): void {
                 <p id="stage-subcard-body"></p>
               </div>
 
-              <div class="stage-bottom-hud">
+              <div class="stage-bottom-hud" id="stage-bottom-hud">
                 <div class="mode-bar" role="group" aria-label="3D hardware inspection modes" id="mode-buttons"></div>
-                <span class="pill" style="font-size:10.5px;">Drag / Pinch · Tap pins</span>
+                <span class="pill hide-xs-pill" style="font-size:10.5px;">Drag / Pinch · Tap pins</span>
               </div>
             </div>
           </div>
@@ -276,14 +318,14 @@ function buildApp(): void {
                   Click any subsystem below to inspect its exact Win32, PDH, DXGI, NVML, IOCTL, or LibreHardwareMonitor architecture and focus the live 3D hardware model.
                 </p>
               </div>
-              <button type="button" class="btn btn-sm btn-lab" id="arch-explode-btn">Toggle 3D Layer Cutaway</button>
+              <button type="button" class="btn btn-sm btn-lab" id="arch-explode-btn" aria-pressed="false">Toggle 3D Layer Cutaway</button>
             </div>
 
             <div class="bento-grid" id="features-grid"></div>
 
             <div class="arch-inspector" id="arch-inspector">
               <div style="max-width:740px;">
-                <span class="section-kicker" id="arch-code">${SUBSYSTEM_SPECS.cpu.code}</span>
+                <span class="section-kicker" id="arch-code">${SUBSYSTEM_SPECS.cpu.code} · ${SUBSYSTEM_SPECS.cpu.layerLabel}</span>
                 <h3 style="margin:0 0 6px;font-size:17px;" id="arch-title">${SUBSYSTEM_SPECS.cpu.title}</h3>
                 <p style="margin:0 0 10px;font-size:13px;color:var(--ink-muted);" id="arch-summary">${SUBSYSTEM_SPECS.cpu.summary}</p>
                 <div class="api-chips" id="arch-apis"></div>
@@ -314,7 +356,7 @@ function buildApp(): void {
 
               <div class="glass-panel" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
                 <div>
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+                  <div class="bench-head">
                     <h3 style="margin:0;font-size:16px;font-weight:640;">Production Benchmarks</h3>
                     <span class="pill tnum">16/16 Live Checks Passed</span>
                   </div>
@@ -486,6 +528,16 @@ function buildApp(): void {
   document.getElementById('inspect-zoom-in')?.appendChild(createElement(ZoomIn, { size: 15 }));
   document.getElementById('inspect-exit-btn')?.prepend(createElement(Minimize2, { size: 13 }));
 
+  const orbitBtn = document.getElementById('inspect-orbit-btn') as HTMLButtonElement | null;
+  const syncOrbitButton = (enabled: boolean) => {
+    if (!orbitBtn) return;
+    orbitBtn.textContent = '';
+    orbitBtn.append(createElement(enabled ? Pause : Play, { size: 12 }), document.createTextNode(enabled ? ' Orbit: Auto' : ' Orbit: Paused'));
+    orbitBtn.classList.toggle('active', enabled);
+    orbitBtn.setAttribute('aria-pressed', String(enabled));
+  };
+  syncOrbitButton(true);
+
   document.getElementById('lightbox-prev')?.appendChild(createElement(ChevronLeft, { size: 14 }));
   document.getElementById('lightbox-next')?.appendChild(createElement(ChevronRight, { size: 14 }));
   document.getElementById('lightbox-close')?.appendChild(createElement(X, { size: 14 }));
@@ -502,29 +554,77 @@ function buildApp(): void {
   const stageSubcardTitle = document.getElementById('stage-subcard-title');
   const stageSubcardBody = document.getElementById('stage-subcard-body');
 
+  let webglAvailable = true;
   let currentMode: SentinelMode = 'overview';
   let exploded = false;
   let inspectMode = false;
-  let activeSubsystem: SubsystemId | null = null;
+  let heroFocusedSubsystem: SubsystemId | null = null;
+  let archActiveSubsystem: SubsystemId = 'cpu';
+  let labFocusedSubsystem: SubsystemId | null = null;
+  let focusScope: 'none' | 'hero' | 'arch' | 'lab' = 'none';
+  let hoveredSubsystem: SubsystemId | null = null;
   let world: SentinelWorld | null = null;
 
   const pinElements = new Map<SubsystemId, HTMLButtonElement>();
   const subsystemOrder: SubsystemId[] = ['cpu', 'gpu', 'nvme', 'thermals', 'network', 'shield'];
+
+  const setWebglControlsEnabled = (enabled: boolean) => {
+    webglAvailable = enabled;
+    document.body.classList.toggle('webgl-unavailable', !enabled);
+    const controlIds = [
+      'nav-lab-btn',
+      'hero-lab-btn',
+      'drawer-lab-btn',
+      'arch-focus-3d',
+      'arch-explode-btn',
+      'stage-explode-btn',
+      'stage-zoom-out',
+      'stage-zoom-in',
+      'stage-reset-btn',
+      'stage-expand-btn',
+    ];
+    for (const id of controlIds) {
+      const btn = document.getElementById(id) as HTMLButtonElement | null;
+      if (btn) {
+        btn.disabled = !enabled;
+        btn.title = enabled ? '' : '3D WebGL controls require hardware/software WebGL support';
+      }
+    }
+    if (!enabled) {
+      pinElements.forEach((pin) => {
+        pin.style.visibility = 'hidden';
+        pin.style.opacity = '0';
+        pin.style.pointerEvents = 'none';
+        pin.tabIndex = -1;
+        pin.setAttribute('aria-hidden', 'true');
+        pin.style.transform = 'translate3d(-999px, -999px, 0)';
+      });
+    }
+  };
 
   if (hotspotLayer) {
     subsystemOrder.forEach((id) => {
       const spec = SUBSYSTEM_SPECS[id];
       const pin = el('button', 'hotspot-pin');
       pin.type = 'button';
+      pin.tabIndex = -1;
+      pin.setAttribute('aria-hidden', 'true');
+      pin.setAttribute('aria-label', `Inspect ${spec.title}`);
       pin.style.setProperty('--pin-color', spec.accentHex);
       const dot = el('i');
       const label = el('span', undefined, id.toUpperCase());
       pin.append(dot, label);
-      pin.addEventListener('pointerenter', () => world?.setHoverPaused(true, true));
-      pin.addEventListener('pointerleave', () => world?.setHoverPaused(false));
+      pin.addEventListener('pointerenter', () => {
+        world?.setHoverPaused(true, true);
+        world?.setHoveredSubsystem(id);
+      });
+      pin.addEventListener('pointerleave', () => {
+        world?.setHoverPaused(false);
+        world?.setHoveredSubsystem(null);
+      });
       pin.addEventListener('click', (e) => {
         e.stopPropagation();
-        selectSubsystem(id, true);
+        selectSubsystem(id, inspectMode ? 'lab' : 'hero', true);
       });
       hotspotLayer.appendChild(pin);
       pinElements.set(id, pin);
@@ -532,16 +632,35 @@ function buildApp(): void {
   }
 
   const updatePinPositions = (points: HotspotProjection[]) => {
+    if (!webglAvailable) return;
     const heroRect = !inspectMode && heroStage ? heroStage.getBoundingClientRect() : null;
-    const heroVisible = Boolean(heroRect && window.scrollY < 340 && heroRect.bottom > 80);
+    const heroVisible = Boolean(
+      heroRect &&
+        !inspectMode &&
+        heroRect.bottom > 110 &&
+        heroRect.top < window.innerHeight - 90,
+    );
     const subcardRect =
       !inspectMode && stageSubcard?.classList.contains('open') ? stageSubcard.getBoundingClientRect() : null;
+    const heroTopRect =
+      heroVisible && heroStage ? document.getElementById('stage-top-bar')?.getBoundingClientRect() ?? null : null;
+    const heroBottomRect =
+      heroVisible && heroStage ? document.getElementById('stage-bottom-hud')?.getBoundingClientRect() ?? null : null;
+
     const inspectCardRect = inspectMode
       ? document.getElementById('inspect-sub-card')?.getBoundingClientRect() ?? null
       : null;
+    const inspectTopRect = inspectMode
+      ? document.querySelector('.inspect-topbar')?.getBoundingClientRect() ?? null
+      : null;
+    const inspectBottomRightRect = inspectMode
+      ? document.getElementById('inspect-bottom-right')?.getBoundingClientRect() ?? null
+      : null;
 
-    const overlapsRect = (x: number, y: number, r: DOMRect | null) =>
-      Boolean(r && x >= r.left - 24 && x <= r.right + 24 && y >= r.top - 16 && y <= r.bottom + 16);
+    const overlapsRect = (x: number, y: number, r: DOMRect | null, padX = 24, padY = 14) =>
+      Boolean(r && x >= r.left - padX && x <= r.right + padX && y >= r.top - padY && y <= r.bottom + padY);
+
+    const activePinId = inspectMode ? labFocusedSubsystem : heroFocusedSubsystem;
 
     points.forEach((pt) => {
       const pin = pinElements.get(pt.id);
@@ -552,72 +671,115 @@ function buildApp(): void {
         show =
           show &&
           pt.x > 36 &&
-          pt.x < window.innerWidth - 60 &&
-          pt.y > 76 &&
-          pt.y < window.innerHeight - 130 &&
-          !overlapsRect(pt.x, pt.y, inspectCardRect);
+          pt.x < window.innerWidth - 52 &&
+          pt.y > 68 &&
+          pt.y < window.innerHeight - 40 &&
+          !overlapsRect(pt.x, pt.y, inspectTopRect, 12, 12) &&
+          !overlapsRect(pt.x, pt.y, inspectCardRect, 20, 14) &&
+          !overlapsRect(pt.x, pt.y, inspectBottomRightRect, 20, 14);
       } else if (heroVisible && heroRect) {
         show =
           show &&
-          pt.x > heroRect.left + 26 &&
-          pt.x < heroRect.right - 45 &&
-          pt.y > Math.max(74, heroRect.top + 52) &&
-          pt.y < heroRect.bottom - 62 &&
-          !overlapsRect(pt.x, pt.y, subcardRect);
+          pt.x > heroRect.left + 28 &&
+          pt.x < heroRect.right - 34 &&
+          pt.y > Math.max(76, heroRect.top + 48) &&
+          pt.y < heroRect.bottom - 52 &&
+          !overlapsRect(pt.x, pt.y, heroTopRect, 10, 10) &&
+          !overlapsRect(pt.x, pt.y, heroBottomRect, 10, 10) &&
+          !overlapsRect(pt.x, pt.y, subcardRect, 24, 16);
       } else {
         show = false;
       }
 
       if (!show) {
+        pin.style.visibility = 'hidden';
         pin.style.opacity = '0';
         pin.style.pointerEvents = 'none';
+        pin.tabIndex = -1;
+        pin.setAttribute('aria-hidden', 'true');
         pin.style.transform = 'translate3d(-999px, -999px, 0)';
       } else {
+        pin.style.visibility = 'visible';
         pin.style.opacity = '1';
         pin.style.pointerEvents = 'auto';
+        pin.tabIndex = 0;
+        pin.setAttribute('aria-hidden', 'false');
         const rx = Math.round(pt.x);
         const ry = Math.round(pt.y);
         const nextTransform = `translate3d(${rx}px, ${ry}px, 0) translate(-50%, -50%)`;
         if (pin.style.transform !== nextTransform) {
           pin.style.transform = nextTransform;
         }
-        pin.classList.toggle('active', pt.id === activeSubsystem);
+        pin.classList.toggle('active', pt.id === activePinId);
+        pin.classList.toggle('hovered', pt.id === hoveredSubsystem);
       }
     });
+  };
+
+  // =========================================================
+  // Subsystem UI & Mode Sync Helpers
+  // =========================================================
+  const heroModeBar = document.getElementById('mode-buttons');
+  const inspectModeBar = document.getElementById('inspect-mode-bar');
+  const modeButtonsMap = new Map<SentinelMode, HTMLButtonElement[]>();
+
+  const updateStatusReadout = () => {
+    if (!webglAvailable) return;
+    if (hoveredSubsystem) {
+      const hoverSpec = SUBSYSTEM_SPECS[hoveredSubsystem];
+      if (stageStatus && !inspectMode) stageStatus.textContent = `${hoverSpec.code} · ${hoverSpec.latency}`;
+      if (inspectModePill && inspectMode) inspectModePill.textContent = `${hoverSpec.code} · ${hoverSpec.latency}`;
+    } else {
+      if (stageStatus) stageStatus.textContent = MODE_LABELS[currentMode].status;
+      if (inspectModePill) inspectModePill.textContent = MODE_LABELS[currentMode].status;
+    }
+  };
+
+  const applyMode = (mode: SentinelMode, driveWorld = true) => {
+    currentMode = mode;
+    modeButtonsMap.forEach((btns, key) => {
+      const active = key === mode;
+      btns.forEach((b) => {
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+    });
+    updateStatusReadout();
+    if (driveWorld) world?.setMode(mode);
   };
 
   // Mount Full-Viewport Three.js World with Safe Fallback
   if (worldHost) {
     try {
       world = new SentinelWorld(worldHost, {
-        onSelectSubsystem: (id) => selectSubsystem(id, false),
+        onSelectSubsystem: (id) => {
+          selectSubsystem(id, inspectMode ? 'lab' : 'hero', false);
+        },
+        onHoverSubsystem: (id) => {
+          hoveredSubsystem = id;
+          pinElements.forEach((pin, key) => pin.classList.toggle('hovered', key === id));
+          updateStatusReadout();
+        },
         onHotspotsProjected: updatePinPositions,
         onContextLost: () => {
           worldHost.className = 'world-fallback';
-          if (stageStatus) stageStatus.textContent = '2D Architectural Fallback (WebGL Lost)';
+          setWebglControlsEnabled(false);
+          if (inspectMode) setInspectMode(false);
+          if (stageStatus) stageStatus.textContent = '2D Architectural Fallback (WebGL Context Lost)';
+        },
+        onContextRestored: () => {
+          worldHost.className = 'world-host';
+          setWebglControlsEnabled(true);
+          updateStatusReadout();
         },
       });
       world.attachStageElement(heroStage);
     } catch {
       worldHost.className = 'world-fallback';
-      if (stageStatus) stageStatus.textContent = 'Architectural View (WebGL Unavailable)';
+      setWebglControlsEnabled(false);
+      if (stageStatus) stageStatus.textContent = '2D Architectural View (WebGL Unavailable)';
     }
   }
-
-  // Sync Mode Buttons (both Hero & Full-Screen 3D Lab)
-  const heroModeBar = document.getElementById('mode-buttons');
-  const inspectModeBar = document.getElementById('inspect-mode-bar');
-  const modeButtonsMap = new Map<SentinelMode, HTMLButtonElement[]>();
-
-  const applyMode = (mode: SentinelMode, driveWorld = true) => {
-    currentMode = mode;
-    modeButtonsMap.forEach((btns, key) => {
-      btns.forEach((b) => b.classList.toggle('active', key === mode));
-    });
-    if (stageStatus) stageStatus.textContent = MODE_LABELS[mode].status;
-    if (inspectModePill) inspectModePill.textContent = MODE_LABELS[mode].status;
-    if (driveWorld) world?.setMode(mode);
-  };
 
   (Object.keys(MODE_LABELS) as SentinelMode[]).forEach((modeKey) => {
     const list: HTMLButtonElement[] = [];
@@ -625,9 +787,12 @@ function buildApp(): void {
       if (!bar) return;
       const btn = el('button', `mode-btn${modeKey === currentMode ? ' active' : ''}`, MODE_LABELS[modeKey].label);
       btn.type = 'button';
+      btn.setAttribute('aria-pressed', String(modeKey === currentMode));
       btn.addEventListener('click', () => {
-        activeSubsystem = null;
+        heroFocusedSubsystem = null;
+        if (!inspectMode) focusScope = 'none';
         stageSubcard?.classList.remove('open');
+        world?.focusSubsystem(null, true);
         applyMode(modeKey);
       });
       bar.appendChild(btn);
@@ -643,7 +808,11 @@ function buildApp(): void {
     exploded = next;
     world?.setExploded(exploded);
     stageExplodeBtn?.classList.toggle('active', exploded);
+    stageExplodeBtn?.setAttribute('aria-pressed', String(exploded));
     inspectExplodeBtn?.classList.toggle('active', exploded);
+    inspectExplodeBtn?.setAttribute('aria-pressed', String(exploded));
+    archExplodeBtn?.classList.toggle('active', exploded);
+    archExplodeBtn?.setAttribute('aria-pressed', String(exploded));
     if (inspectExplodeBtn) inspectExplodeBtn.textContent = exploded ? 'Assemble Rig' : 'Explode Layers';
     if (archExplodeBtn) archExplodeBtn.textContent = exploded ? 'Collapse 3D Layers' : 'Toggle 3D Layer Cutaway';
   };
@@ -663,52 +832,72 @@ function buildApp(): void {
     apis.forEach((a) => target.appendChild(el('span', 'api-chip', a)));
   };
 
-  const selectSubsystem = (id: SubsystemId | null, focusWorld = true) => {
-    activeSubsystem = id;
+  const setTxt = (nodeId: string, val: string) => {
+    const node = document.getElementById(nodeId);
+    if (node) node.textContent = val;
+  };
+
+  const updateInspectorCards = (id: SubsystemId) => {
+    const spec = SUBSYSTEM_SPECS[id];
+    archActiveSubsystem = id;
     featureCards.forEach((card, key) => card.classList.toggle('active', key === id));
 
-    if (!id) {
-      stageSubcard?.classList.remove('open');
-      if (focusWorld) world?.focusSubsystem(null);
-      return;
-    }
-
-    const spec = SUBSYSTEM_SPECS[id];
-    applyMode(spec.mode, false);
-    if (focusWorld) world?.focusSubsystem(id);
-
-    // Update Hero stage floating subcard
-    if (stageSubcard && stageSubcardTitle && stageSubcardBody) {
-      stageSubcardTitle.textContent = `${spec.code} · ${spec.title}`;
-      stageSubcardBody.textContent = `${spec.latency} — ${spec.summary}`;
-      stageSubcard.classList.add('open');
-    }
-
-    // Update Architecture section inspector
-    const setTxt = (nodeId: string, val: string) => {
-      const node = document.getElementById(nodeId);
-      if (node) node.textContent = val;
-    };
     setTxt('arch-code', `${spec.code} · ${spec.layerLabel}`);
     setTxt('arch-title', spec.title);
     setTxt('arch-summary', spec.summary);
     setTxt('arch-latency', spec.latency);
-    setTxt('arch-verified', `Verified: ${spec.verifiedFinding}`);
+    setTxt('arch-verified', formatVerifiedText(spec.verifiedFinding));
     renderApiChips(archInspectorApis, spec.apis);
 
-    // Update Full-Screen Inspect Lab Card
     setTxt('inspect-sub-code', spec.code);
     setTxt('inspect-sub-latency', spec.latency);
     setTxt('inspect-sub-title', spec.title);
     setTxt('inspect-sub-desc', `${spec.summary} ${spec.verifiedFinding}`);
     renderApiChips(inspectApis, spec.apis);
     inspectNav?.querySelectorAll('button').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.subId === id);
+      const active = btn.dataset.subId === id;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-pressed', String(active));
     });
   };
 
+  const selectSubsystem = (
+    id: SubsystemId | null,
+    scope: 'hero' | 'arch' | 'lab' = 'hero',
+    focusWorld = true,
+  ) => {
+    if (!id) {
+      if (scope === 'hero') {
+        heroFocusedSubsystem = null;
+        stageSubcard?.classList.remove('open');
+      } else if (scope === 'lab') {
+        labFocusedSubsystem = null;
+      }
+      if (!inspectMode) focusScope = 'none';
+      if (focusWorld) world?.focusSubsystem(null);
+      return;
+    }
+
+    const spec = SUBSYSTEM_SPECS[id];
+    focusScope = scope;
+    applyMode(spec.mode, false);
+    if (focusWorld) world?.focusSubsystem(id);
+    updateInspectorCards(id);
+
+    if (scope === 'hero') {
+      heroFocusedSubsystem = id;
+      if (stageSubcard && stageSubcardTitle && stageSubcardBody) {
+        stageSubcardTitle.textContent = `${spec.code} · ${spec.title}`;
+        stageSubcardBody.textContent = `${spec.latency} — ${spec.summary}`;
+        stageSubcard.classList.add('open');
+      }
+    } else if (scope === 'lab') {
+      labFocusedSubsystem = id;
+    }
+  };
+
   document.getElementById('stage-subcard-close')?.addEventListener('click', () => {
-    selectSubsystem(null, false);
+    selectSubsystem(null, 'hero', true);
   });
 
   if (inspectNav) {
@@ -716,16 +905,14 @@ function buildApp(): void {
       const btn = el('button', 'mode-btn', id.toUpperCase());
       btn.type = 'button';
       btn.dataset.subId = id;
-      btn.addEventListener('click', () => selectSubsystem(id, true));
+      btn.setAttribute('aria-pressed', 'false');
+      btn.addEventListener('click', () => selectSubsystem(id, 'lab', true));
       inspectNav.appendChild(btn);
     });
   }
-  renderApiChips(archInspectorApis, SUBSYSTEM_SPECS.cpu.apis);
-  const archVerifiedEl = document.getElementById('arch-verified');
-  if (archVerifiedEl) archVerifiedEl.textContent = `Verified: ${SUBSYSTEM_SPECS.cpu.verifiedFinding}`;
-  renderApiChips(inspectApis, SUBSYSTEM_SPECS.cpu.apis);
+  updateInspectorCards('cpu');
 
-  // Full-Screen 3D Inspect Lab Toggle
+  // Full-Screen 3D Inspect Lab Toggle (with clean state snapshot/restore)
   const inspectCard = document.getElementById('inspect-sub-card');
   const inspectCardToggle = document.getElementById('inspect-card-toggle');
   const setInspectCardCollapsed = (collapsed: boolean) => {
@@ -738,19 +925,54 @@ function buildApp(): void {
   inspectCardToggle?.addEventListener('click', () => {
     const isCollapsed = inspectCard?.classList.contains('collapsed') ?? false;
     setInspectCardCollapsed(!isCollapsed);
+    window.requestAnimationFrame(() => world?.forceFrameSync());
   });
 
   let lastTriggerBeforeInspect: HTMLElement | null = null;
-  const setInspectMode = (enabled: boolean, trigger?: HTMLElement | null) => {
+  let preLabState: {
+    mode: SentinelMode;
+    heroSub: SubsystemId | null;
+    focusScope: 'none' | 'hero' | 'arch' | 'lab';
+  } | null = null;
+
+  const setInspectMode = (enabled: boolean, trigger?: HTMLElement | null, targetSub?: SubsystemId) => {
+    if (enabled && (!webglAvailable || !world)) return;
+
     inspectMode = enabled;
     document.body.classList.toggle('inspect-active', enabled);
     world?.setInspectMode(enabled);
+
     if (enabled) {
       lastTriggerBeforeInspect = trigger ?? (document.activeElement as HTMLElement | null);
+      preLabState = {
+        mode: currentMode,
+        heroSub: heroFocusedSubsystem,
+        focusScope,
+      };
       closeMobileDrawer();
-      setInspectCardCollapsed(window.innerWidth <= 640);
-      if (!activeSubsystem) selectSubsystem('cpu', true);
+      setInspectCardCollapsed(window.innerWidth <= 768 || window.innerHeight <= 600);
+      const initialSub = targetSub ?? heroFocusedSubsystem ?? archActiveSubsystem ?? 'cpu';
+      selectSubsystem(initialSub, 'lab', true);
+      window.setTimeout(() => {
+        document.getElementById('inspect-exit-btn')?.focus();
+      }, 40);
     } else {
+      labFocusedSubsystem = null;
+      const prev = preLabState;
+      preLabState = null;
+      if (prev) {
+        focusScope = prev.focusScope === 'lab' ? 'none' : prev.focusScope;
+        heroFocusedSubsystem = prev.heroSub;
+        if (prev.heroSub) {
+          selectSubsystem(prev.heroSub, 'hero', true);
+        } else {
+          stageSubcard?.classList.remove('open');
+          world?.focusSubsystem(null, true);
+          applyMode(prev.mode);
+        }
+      } else {
+        world?.focusSubsystem(null, true);
+      }
       lastTriggerBeforeInspect?.focus();
     }
   };
@@ -759,8 +981,18 @@ function buildApp(): void {
   document.getElementById('hero-lab-btn')?.addEventListener('click', (e) => setInspectMode(true, e.currentTarget as HTMLElement));
   document.getElementById('stage-expand-btn')?.addEventListener('click', (e) => setInspectMode(true, e.currentTarget as HTMLElement));
   document.getElementById('drawer-lab-btn')?.addEventListener('click', (e) => setInspectMode(true, e.currentTarget as HTMLElement));
-  document.getElementById('arch-focus-3d')?.addEventListener('click', (e) => setInspectMode(true, e.currentTarget as HTMLElement));
+  document
+    .getElementById('arch-focus-3d')
+    ?.addEventListener('click', (e) => setInspectMode(true, e.currentTarget as HTMLElement, archActiveSubsystem));
   document.getElementById('inspect-exit-btn')?.addEventListener('click', () => setInspectMode(false));
+
+  // Auto-Orbit Toggle in 3D Lab
+  orbitBtn?.addEventListener('click', () => {
+    if (!world) return;
+    const next = !world.getAutoRotate();
+    world.setAutoRotate(next);
+    syncOrbitButton(next);
+  });
 
   // Zoom & Camera Reset Controls
   document.getElementById('stage-zoom-in')?.addEventListener('click', () => world?.zoomBy(-0.85));
@@ -770,8 +1002,13 @@ function buildApp(): void {
 
   const resetAllCamera = () => {
     syncExplode(false);
-    selectSubsystem(null, false);
+    heroFocusedSubsystem = null;
+    labFocusedSubsystem = null;
+    focusScope = 'none';
+    stageSubcard?.classList.remove('open');
     applyMode('overview');
+    world?.setAutoRotate(true);
+    syncOrbitButton(true);
     world?.resetCamera();
   };
   document.getElementById('stage-reset-btn')?.addEventListener('click', resetAllCamera);
@@ -796,7 +1033,8 @@ function buildApp(): void {
     mobileDrawer?.setAttribute('aria-hidden', 'true');
     mobileMenuBtn?.setAttribute('aria-expanded', 'false');
   };
-  mobileMenuBtn?.addEventListener('click', () => {
+  mobileMenuBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
     const isOpen = mobileDrawer?.classList.toggle('open') ?? false;
     mobileDrawer?.setAttribute('aria-hidden', String(!isOpen));
     mobileMenuBtn.setAttribute('aria-expanded', String(isOpen));
@@ -804,9 +1042,22 @@ function buildApp(): void {
   mobileDrawer?.querySelectorAll('a').forEach((link) => {
     link.addEventListener('click', closeMobileDrawer);
   });
+  document.addEventListener('click', (e) => {
+    if (!mobileDrawer?.classList.contains('open')) return;
+    const target = e.target as Node | null;
+    if (target && !mobileDrawer.contains(target) && target !== mobileMenuBtn && !mobileMenuBtn?.contains(target)) {
+      closeMobileDrawer();
+    }
+  });
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 960) closeMobileDrawer();
+    if (inspectMode) {
+      setInspectCardCollapsed(window.innerWidth <= 768 || window.innerHeight <= 600);
+    }
+  });
 
   // =========================================================
-  // Scroll Act Choreography & Rail
+  // Smooth Scroll Act Choreography, Progress & Nav Highlight
   // =========================================================
   const actRail = document.getElementById('act-rail');
   const actButtons: HTMLButtonElement[] = [];
@@ -824,22 +1075,59 @@ function buildApp(): void {
     });
   }
 
+  const navLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('#nav-links a'));
   const sectionEls = Array.from(document.querySelectorAll<HTMLElement>('section[data-act]'));
+  const scrollProgressBar = document.getElementById('scroll-progress');
+
   const handleScroll = () => {
+    if (mobileDrawer?.classList.contains('open')) {
+      closeMobileDrawer();
+    }
+
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const progress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+    if (scrollProgressBar) {
+      scrollProgressBar.style.transform = `scaleX(${progress.toFixed(4)})`;
+    }
 
     let currentAct = 0;
     const probeY = window.innerHeight * 0.36;
-    sectionEls.forEach((sec) => {
-      const r = sec.getBoundingClientRect();
-      if (r.top <= probeY) {
-        currentAct = Number(sec.dataset.act ?? 0);
+    const tops = sectionEls.map((sec) => sec.getBoundingClientRect().top);
+    for (let i = 0; i < tops.length; i += 1) {
+      if (tops[i]! <= probeY) {
+        currentAct = i;
       }
-    });
+    }
+
+    // Continuous fractional act interpolation for fluid Three.js scroll choreography
+    let actFloat = currentAct;
+    if (currentAct < tops.length - 1) {
+      const span = Math.max(1, tops[currentAct + 1]! - tops[currentAct]!);
+      const frac = Math.min(1, Math.max(0, (probeY - tops[currentAct]!) / span));
+      actFloat = currentAct + frac;
+    }
+
+    // Release temporary Hero/Arch pin locks smoothly when scrolling to another section
+    if (!inspectMode) {
+      if (focusScope === 'hero' && currentAct >= 1) {
+        heroFocusedSubsystem = null;
+        focusScope = 'none';
+        stageSubcard?.classList.remove('open');
+        world?.focusSubsystem(null, false);
+      } else if (focusScope === 'arch' && currentAct !== 1) {
+        focusScope = 'none';
+        world?.focusSubsystem(null, false);
+      }
+    }
 
     actButtons.forEach((b, i) => b.classList.toggle('active', i === currentAct));
-    world?.setScrollState(currentAct, progress);
+    const activeSectionId = sectionEls[currentAct]?.id;
+    navLinks.forEach((link) => {
+      const targetHash = link.getAttribute('href')?.slice(1);
+      link.classList.toggle('active', Boolean(activeSectionId && targetHash === activeSectionId));
+    });
+
+    world?.setScrollState(progress, actFloat);
   };
   window.addEventListener('scroll', handleScroll, { passive: true });
   handleScroll();
@@ -859,7 +1147,7 @@ function buildApp(): void {
       const h3 = el('h3', undefined, f.title);
       const p = el('p', undefined, f.detail);
       card.append(top, h3, p);
-      card.addEventListener('click', () => selectSubsystem(f.id, true));
+      card.addEventListener('click', () => selectSubsystem(f.id, 'arch', true));
       featuresGrid.appendChild(card);
       featureCards.set(f.id, card);
     });
@@ -872,7 +1160,11 @@ function buildApp(): void {
   if (simHost) {
     mountTelemetrySimulator(simHost, (driveState, preset, userTriggered) => {
       world?.setTelemetryDrive(driveState);
-      if (userTriggered && !activeSubsystem && !inspectMode) {
+      if (userTriggered && !inspectMode) {
+        heroFocusedSubsystem = null;
+        focusScope = 'none';
+        stageSubcard?.classList.remove('open');
+        world?.focusSubsystem(null, false);
         applyMode(preset.mode);
       }
     });
@@ -902,7 +1194,7 @@ function buildApp(): void {
   let lightboxIndex = 0;
   let lastFocusedShot: HTMLElement | null = null;
 
-  const showLightboxAt = (idx: number) => {
+  const showLightboxAt = (idx: number, moveFocus = false) => {
     lightboxIndex = (idx + SCREENSHOTS.length) % SCREENSHOTS.length;
     const shot = SCREENSHOTS[lightboxIndex]!;
     if (lightbox && lightboxImg && lightboxTitle) {
@@ -911,6 +1203,9 @@ function buildApp(): void {
       lightboxTitle.textContent = `${shot.title} (${lightboxIndex + 1}/${SCREENSHOTS.length}) — ${shot.subtitle}`;
       lightbox.classList.add('open');
       document.body.classList.add('lightbox-open');
+      if (moveFocus) {
+        window.setTimeout(() => document.getElementById('lightbox-close')?.focus(), 20);
+      }
     }
   };
 
@@ -934,8 +1229,40 @@ function buildApp(): void {
       else if (e.key === 'ArrowRight') showLightboxAt(lightboxIndex + 1);
       return;
     }
+
+    if (inspectMode) {
+      if (e.key === 'Escape') {
+        setInspectMode(false);
+        return;
+      }
+      if (e.key === 'e' || e.key === 'E') {
+        syncExplode(!exploded);
+        return;
+      }
+      if (e.key === 'r' || e.key === 'R') {
+        resetAllCamera();
+        return;
+      }
+      if (e.key === 'o' || e.key === 'O') {
+        orbitBtn?.click();
+        return;
+      }
+      if (e.key === '+' || e.key === '=') {
+        world?.zoomBy(-0.95);
+        return;
+      }
+      if (e.key === '-' || e.key === '_') {
+        world?.zoomBy(0.95);
+        return;
+      }
+      const digit = Number(e.key);
+      if (digit >= 1 && digit <= subsystemOrder.length) {
+        selectSubsystem(subsystemOrder[digit - 1]!, 'lab', true);
+        return;
+      }
+    }
+
     if (e.key === 'Escape') {
-      if (inspectMode) setInspectMode(false);
       closeMobileDrawer();
     }
   });
@@ -956,7 +1283,7 @@ function buildApp(): void {
       btn.append(img, meta);
       btn.addEventListener('click', () => {
         lastFocusedShot = btn;
-        showLightboxAt(idx);
+        showLightboxAt(idx, true);
       });
       galleryGrid.appendChild(btn);
     });
@@ -977,14 +1304,11 @@ function buildApp(): void {
     filtered.forEach((s) => {
       const chip = el('button', `screen-chip${s.name === activeScreenName ? ' active' : ''}`);
       chip.type = 'button';
+      chip.setAttribute('aria-pressed', String(s.name === activeScreenName));
       const name = el('strong', undefined, s.name);
       chip.append(name, document.createTextNode(` · ${s.route}`));
       chip.addEventListener('click', () => {
         activeScreenName = s.name;
-        const setTxt = (id: string, val: string) => {
-          const n = document.getElementById(id);
-          if (n) n.textContent = val;
-        };
         setTxt('screen-detail-name', `${s.group} / ${s.name}`);
         setTxt('screen-detail-route', s.route);
         setTxt('screen-detail-scope', s.scope);
@@ -1002,20 +1326,25 @@ function buildApp(): void {
       const btn = el('button', `tab-btn${grp === activeGroup ? ' active' : ''}`, `${grp} (${count})`);
       btn.type = 'button';
       btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(grp === activeGroup));
       btn.addEventListener('click', () => {
         activeGroup = grp;
-        Array.from(groupTabsWrap.children).forEach((c) => c.classList.remove('active'));
+        Array.from(groupTabsWrap.children).forEach((c) => {
+          c.classList.remove('active');
+          c.setAttribute('aria-selected', 'false');
+        });
         btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
         renderScreens();
       });
       groupTabsWrap.appendChild(btn);
     });
   }
   const firstScreen = APP_SCREENS[0]!;
-  document.getElementById('screen-detail-name')!.textContent = `${firstScreen.group} / ${firstScreen.name}`;
-  document.getElementById('screen-detail-route')!.textContent = firstScreen.route;
-  document.getElementById('screen-detail-scope')!.textContent = firstScreen.scope;
-  document.getElementById('screen-detail-apis')!.textContent = firstScreen.apis;
+  setTxt('screen-detail-name', `${firstScreen.group} / ${firstScreen.name}`);
+  setTxt('screen-detail-route', firstScreen.route);
+  setTxt('screen-detail-scope', firstScreen.scope);
+  setTxt('screen-detail-apis', firstScreen.apis);
   renderScreens();
 
   // =========================================================
@@ -1055,10 +1384,15 @@ function buildApp(): void {
       );
       btn.type = 'button';
       btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(k === activeTab));
       btn.addEventListener('click', () => {
         activeTab = k;
-        Array.from(tabsWrap.children).forEach((c) => c.classList.remove('active'));
+        Array.from(tabsWrap.children).forEach((c) => {
+          c.classList.remove('active');
+          c.setAttribute('aria-selected', 'false');
+        });
         btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
         renderCode();
       });
       tabsWrap.appendChild(btn);
@@ -1069,15 +1403,21 @@ function buildApp(): void {
   const wireCopy = (button: HTMLElement | null, getText: () => string, defaultLabel: string) => {
     if (!button) return;
     const isScript = defaultLabel.includes('Script');
-    button.prepend(createElement(isScript ? Terminal : Copy, { size: 12 }));
+    let resetTimer: number | undefined;
+    const setIdle = () => {
+      button.textContent = ` ${defaultLabel}`;
+      button.prepend(createElement(isScript ? Terminal : Copy, { size: 12 }));
+    };
+    setIdle();
     button.addEventListener('click', () => {
       void copyTextSafely(getText()).then((copied) => {
         if (!copied) return;
+        if (resetTimer !== undefined) window.clearTimeout(resetTimer);
         button.textContent = '';
         button.append(createElement(Check, { size: 12 }), document.createTextNode(' Copied'));
-        window.setTimeout(() => {
-          button.textContent = ` ${defaultLabel}`;
-          button.prepend(createElement(isScript ? Terminal : Copy, { size: 12 }));
+        resetTimer = window.setTimeout(() => {
+          setIdle();
+          resetTimer = undefined;
         }, 1600);
       });
     });
@@ -1089,10 +1429,51 @@ function buildApp(): void {
   void hydrateLatestRelease();
 }
 
+const RELEASE_CACHE_KEY = 'zor.site.release.v1';
+
+function applyReleaseToDom(info: ReleaseInfo): void {
+  const setText = (id: string, val: string) => {
+    const node = document.getElementById(id);
+    if (node) node.textContent = val;
+  };
+  const setHref = (id: string, href: string) => {
+    const node = document.getElementById(id) as HTMLAnchorElement | null;
+    if (node) node.href = href;
+  };
+
+  setText('hero-version', info.version);
+  setText('hero-size', info.sizeLabel);
+  setText('dl-version', info.version);
+  setText('dl-size', info.sizeLabel);
+  setText('dl-sha', info.sha256);
+  setHref('nav-download', info.downloadUrl);
+  setHref('hero-download', info.downloadUrl);
+  setHref('dl-primary', info.downloadUrl);
+  setHref('dl-notes', info.releaseUrl);
+  const navDl = document.getElementById('nav-download');
+  if (navDl) navDl.textContent = `Download ${info.version}`;
+}
+
 async function hydrateLatestRelease(): Promise<void> {
+  try {
+    const cachedRaw = sessionStorage.getItem(RELEASE_CACHE_KEY);
+    if (cachedRaw) {
+      const parsed = JSON.parse(cachedRaw) as { ts?: number; info?: ReleaseInfo };
+      if (parsed.ts && Date.now() - parsed.ts < 15 * 60 * 1000 && parsed.info?.downloadUrl) {
+        applyReleaseToDom(parsed.info);
+        return;
+      }
+    }
+  } catch {
+    // Ignore storage unavailability
+  }
+
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), 4000);
   try {
     const res = await fetch('https://api.github.com/repos/Udaykiranjammula-alpha/ZOR-SENTINEL/releases/latest', {
       headers: { Accept: 'application/vnd.github+json' },
+      signal: controller.signal,
     });
     if (!res.ok) return;
     const data = (await res.json()) as {
@@ -1110,29 +1491,16 @@ async function hydrateLatestRelease(): Promise<void> {
       downloadUrl: zipAsset.browser_download_url,
       releaseUrl: data.html_url ?? DEFAULT_RELEASE.releaseUrl,
     };
-
-    const setText = (id: string, val: string) => {
-      const node = document.getElementById(id);
-      if (node) node.textContent = val;
-    };
-    const setHref = (id: string, href: string) => {
-      const node = document.getElementById(id) as HTMLAnchorElement | null;
-      if (node) node.href = href;
-    };
-
-    setText('hero-version', info.version);
-    setText('hero-size', info.sizeLabel);
-    setText('dl-version', info.version);
-    setText('dl-size', info.sizeLabel);
-    setText('dl-sha', info.sha256);
-    setHref('nav-download', info.downloadUrl);
-    setHref('hero-download', info.downloadUrl);
-    setHref('dl-primary', info.downloadUrl);
-    setHref('dl-notes', info.releaseUrl);
-    const navDl = document.getElementById('nav-download');
-    if (navDl) navDl.textContent = `Download ${info.version}`;
+    applyReleaseToDom(info);
+    try {
+      sessionStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ ts: Date.now(), info }));
+    } catch {
+      // Ignore storage quota errors
+    }
   } catch {
     // Keep pre-populated v1.1.1 metadata offline or under API rate limits.
+  } finally {
+    window.clearTimeout(timeoutId);
   }
 }
 

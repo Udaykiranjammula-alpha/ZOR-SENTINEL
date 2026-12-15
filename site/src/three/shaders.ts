@@ -230,6 +230,67 @@ export function createShieldDomeMaterial(colorHex = 0x32d74b): {
   return { material, uniforms };
 }
 
+export interface BusFlowUniforms {
+  [uniform: string]: THREE.IUniform<unknown>;
+  uTime: THREE.IUniform<number>;
+  uColor: THREE.IUniform<THREE.Color>;
+  uSpeed: THREE.IUniform<number>;
+  uIntensity: THREE.IUniform<number>;
+}
+
+export function createBusFlowMaterial(colorHex = 0x38bdf8): {
+  material: THREE.ShaderMaterial;
+  uniforms: BusFlowUniforms;
+} {
+  const uniforms: BusFlowUniforms = {
+    uTime: { value: 0 },
+    uColor: { value: new THREE.Color(colorHex) },
+    uSpeed: { value: 1.4 },
+    uIntensity: { value: 0.75 },
+  };
+
+  const vertexShader = /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `;
+
+  const fragmentShader = /* glsl */ `
+    uniform float uTime;
+    uniform vec3 uColor;
+    uniform float uSpeed;
+    uniform float uIntensity;
+
+    varying vec2 vUv;
+
+    void main() {
+      float flowA = fract(vUv.x * 3.0 - uTime * uSpeed);
+      float flowB = fract(vUv.x * 3.0 - uTime * uSpeed + 0.5);
+      float pulseA = smoothstep(0.0, 0.12, flowA) * (1.0 - smoothstep(0.12, 0.42, flowA));
+      float pulseB = smoothstep(0.0, 0.12, flowB) * (1.0 - smoothstep(0.12, 0.42, flowB));
+      float pulse = max(pulseA, pulseB * 0.65);
+
+      float baseGlow = 0.2;
+      float alpha = clamp((baseGlow + pulse * 0.95) * uIntensity, 0.0, 0.95);
+      vec3 col = mix(uColor, vec3(0.92, 0.97, 1.0), pulse * 0.55);
+      gl_FragColor = vec4(col, alpha);
+    }
+  `;
+
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader,
+    fragmentShader,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  return { material, uniforms };
+}
+
 export interface ParticleFieldUniforms {
   [uniform: string]: THREE.IUniform<unknown>;
   uTime: THREE.IUniform<number>;
