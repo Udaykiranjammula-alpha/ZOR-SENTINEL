@@ -354,7 +354,7 @@ function buildApp(): void {
 
         <button type="button" class="peek" id="peek-lab-btn" data-rv="fade" data-cursor aria-label="Open full-screen 3D Hardware Lab">
           <span class="peek-fr">
-            <img src="./assets/overview.png" alt="" loading="eager" decoding="async" />
+            <img src="./assets/overview.png" alt="" loading="eager" decoding="sync" />
             <span class="peek-play"><span id="peek-play-icon"></span></span>
           </span>
           <span class="peek-cap">
@@ -1168,6 +1168,7 @@ function buildApp(): void {
   };
   mobileMenuBtn?.addEventListener('click', (e) => {
     e.stopPropagation();
+    navEl?.classList.add('drawer-ready');
     const isOpen = navEl?.classList.toggle('menu-open') ?? false;
     document.documentElement.classList.toggle('nav-open', isOpen);
     mobileMenuBtn.setAttribute('aria-expanded', String(isOpen));
@@ -1532,6 +1533,7 @@ function buildApp(): void {
 
   window.addEventListener('resize', () => {
     syncViewportWidthVar();
+    navEl?.classList.remove('drawer-ready');
     if (window.innerWidth > 860) closeMobileDrawer();
     if (inspectMode) {
       setInspectCardCollapsed(window.innerWidth <= 768 || window.innerHeight <= 600);
