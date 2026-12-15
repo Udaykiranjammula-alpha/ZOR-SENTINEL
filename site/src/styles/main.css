@@ -341,9 +341,9 @@ h3 {
 .word-reveal .word {
   display: inline-block;
   opacity: 0;
-  transform: translate3d(0, 108%, 0);
+  transform: translate3d(0, 104%, 0);
   will-change: transform, opacity;
-  transition: transform 0.56s var(--ease-out), opacity 0.38s var(--ease-out);
+  transition: transform 0.38s var(--ease-out), opacity 0.28s var(--ease-out);
   transition-delay: var(--word-delay, 0ms);
 }
 
@@ -357,7 +357,7 @@ h3 {
 }
 
 [data-rv='up'] {
-  transform: translate3d(0, 18px, 0);
+  transform: translate3d(0, 14px, 0);
 }
 
 [data-rv='fade'] {
@@ -367,7 +367,7 @@ h3 {
 [data-rv].rv-in {
   opacity: 1;
   transform: none;
-  transition: opacity 0.44s var(--ease-out), transform 0.62s var(--ease-out);
+  transition: opacity 0.34s var(--ease-out), transform 0.42s var(--ease-out);
 }
 
 /* =========================================================
@@ -387,7 +387,9 @@ h3 {
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--bone);
-  background: rgba(5, 7, 10, 0.46);
+  background: rgba(7, 10, 15, 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   transition: color 0.42s var(--ease), border-color 0.42s;
   white-space: nowrap;
 }
@@ -926,8 +928,8 @@ body.inspect-active .rail {
   aspect-ratio: 16 / 10;
   overflow: hidden;
   background: #070b10;
-  border: 1px solid rgba(223, 231, 224, 0.18);
-  box-shadow: 0 32px 68px -28px rgba(0, 0, 0, 0.92);
+  border: 1px solid rgba(223, 231, 224, 0.26);
+  box-shadow: 0 32px 68px -26px rgba(0, 0, 0, 0.96);
   transition: border-color 0.45s;
 }
 
@@ -936,7 +938,7 @@ body.inspect-active .rail {
   height: 100%;
   object-fit: cover;
   object-position: top left;
-  opacity: 0.78;
+  opacity: 0.9;
   transition: transform 0.7s var(--ease-out), opacity 0.45s;
 }
 
@@ -997,7 +999,7 @@ body.inspect-active .rail {
   font-size: 9.5px;
   font-weight: 500;
   letter-spacing: 0.18em;
-  color: var(--bone-dim);
+  color: var(--bone);
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -1007,26 +1009,25 @@ body.inspect-active .rail {
   font-size: 8.5px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--bone-dim);
   white-space: nowrap;
 }
 
-/* Right vertical technical edge signature */
+/* Right aligned technical edge signature clear of right dash rail */
 .hero-side {
   position: absolute;
   z-index: 2;
-  right: clamp(12px, 1.4vw, 22px);
-  top: calc(var(--nav-h) + clamp(16px, 3vh, 42px));
+  right: var(--pad);
+  top: calc(var(--nav-h) + clamp(16px, 3vh, 38px));
   pointer-events: none;
 }
 
 .hero-side .v {
-  writing-mode: vertical-rl;
   font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.36em;
+  font-size: 9.5px;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
-  color: rgba(223, 231, 224, 0.44);
+  color: rgba(223, 231, 224, 0.48);
 }
 
 /* Hero Bottom 4-Column Ruled Chapter Strip */
@@ -1460,13 +1461,19 @@ body.webgl-unavailable .nogl-schematic svg {
 .card-meta {
   display: flex;
   justify-content: space-between;
-  gap: 10px;
+  align-items: baseline;
+  gap: 12px;
   margin-top: 10px;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+.card-meta span:last-child {
+  white-space: nowrap;
+  flex: 0 0 auto;
 }
 
 /* Compact hairline 15-screen route strip */
@@ -1577,7 +1584,7 @@ body.webgl-unavailable .nogl-schematic svg {
 
 .cur {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1px;
   background: var(--line-soft);
   border: 1px solid var(--line-soft);
@@ -1588,21 +1595,13 @@ body.webgl-unavailable .nogl-schematic svg {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  min-height: 215px;
-  padding: clamp(18px, 2vw, 26px);
-  gap: 12px;
-  background: rgba(5, 7, 10, 0.88);
+  min-height: 162px;
+  padding: clamp(16px, 1.8vw, 22px);
+  gap: 10px;
+  background: rgba(5, 7, 10, 0.9);
   text-align: left;
   overflow: hidden;
   transition: padding 0.45s var(--ease-out), background 0.35s;
-}
-
-.les:nth-child(-n + 2) {
-  grid-column: span 3;
-}
-
-.les:nth-child(n + 3) {
-  grid-column: span 3;
 }
 
 .les::before {
@@ -2457,7 +2456,9 @@ body.inspect-active .inspect-hud {
     min-height: 0;
   }
 
-  .cur,
+  .cur {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .sec-table {
     grid-template-columns: 1fr;
   }
@@ -2551,6 +2552,9 @@ body.inspect-active .inspect-hud {
   }
   .hero-cue {
     margin-bottom: 10px;
+  }
+  .cur {
+    grid-template-columns: 1fr;
   }
   .chapters {
     gap: 10px 12px;

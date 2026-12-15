@@ -112,14 +112,14 @@ interface CamWaypoint {
 
 const CAM_WAYPOINTS: CamWaypoint[] = [
   {
-    /* 0: Hero — full-viewport low-angle architectural shot framing monolith + Z O R depth wordmark */
-    pos: [1.65, 2.45, 6.95],
-    target: [-0.22, 0.34, -0.25],
-    fov: 35,
+    /* 0: Hero — sculpted 3/4 architectural elevation showcasing chamfered billet chassis & depth wordmark */
+    pos: [2.28, 2.02, 6.28],
+    target: [-0.14, 0.22, -0.1],
+    fov: 34,
     explode: 0.0,
-    gridOpacity: 0.42,
+    gridOpacity: 0.34,
     fogDensity: 0.036,
-    bloomBoost: 0.96,
+    bloomBoost: 0.92,
   },
   {
     /* 1: Architecture — low sweeping cutaway across PCB, CPU & GPU die */
@@ -377,6 +377,14 @@ export class SentinelWorld {
       alpha: false,
       powerPreference: 'high-performance',
     });
+
+    const glCtx = this.renderer.getContext();
+    const debugExt = glCtx.getExtension('WEBGL_debug_renderer_info');
+    const glRendererStr = debugExt ? String(glCtx.getParameter(debugExt.UNMASKED_RENDERER_WEBGL) ?? '') : '';
+    const isSoftwareGl = /swiftshader|llvmpipe|software|basic render/i.test(glRendererStr);
+    if (isSoftwareGl) {
+      this.effectiveQuality = 'eco';
+    }
     this.renderer.setPixelRatio(this.getEffectivePixelRatio());
     this.renderer.setSize(width, height, false);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -469,25 +477,25 @@ export class SentinelWorld {
     this.gridMesh.position.y = -0.488;
     this.scene.add(this.gridMesh);
 
-    // Warm Thermal Optical Aperture Horizon Disc (Kage-style backlit depth contrast)
+    // Soft Thermal Studio Corona behind exhaust cowl (cleanly unclipped by header bar)
     const apertureTex = createApertureDiscTexture();
     this.extraTextures.push(apertureTex);
     this.apertureMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(5.6, 5.6),
+      new THREE.PlaneGeometry(5.8, 5.8),
       new THREE.MeshBasicMaterial({
         map: apertureTex,
         transparent: true,
-        opacity: 0.8,
+        opacity: 0.78,
         depthWrite: false,
         blending: THREE.AdditiveBlending,
       }),
     );
-    this.apertureMesh.position.set(1.25, 1.55, -7.4);
+    this.apertureMesh.position.set(0.88, 1.02, -7.2);
     this.scene.add(this.apertureMesh);
 
-    // Monumental Architectural Depth Wordmark ("Z O R") sitting behind the cooling array (clear of right scroll rail)
+    // Subtle Architectural Depth Wordmark ("Z O R") receding cleanly into studio horizon
     this.wordmarkGroup = new THREE.Group();
-    this.wordmarkGroup.position.set(-0.34, 0.84, -1.82);
+    this.wordmarkGroup.position.set(-0.28, 0.92, -2.05);
     const wordLetters = ['Z', 'O', 'R'];
     wordLetters.forEach((ch, idx) => {
       const tex = createWordmarkGlyphTexture(ch);
@@ -499,8 +507,8 @@ export class SentinelWorld {
         depthWrite: false,
         side: THREE.DoubleSide,
       });
-      const glyph = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 2.16), mat);
-      glyph.position.set((idx - 1) * 1.56, 0, 0);
+      const glyph = new THREE.Mesh(new THREE.PlaneGeometry(1.66, 2.08), mat);
+      glyph.position.set((idx - 1) * 1.48, 0, 0);
       glyph.userData.baseY = 0;
       this.wordmarkGroup.add(glyph);
       this.wordmarkGlyphs.push(glyph);
@@ -1667,13 +1675,16 @@ export class SentinelWorld {
     const wordFade = this.inspectMode ? 0 : 1 - smoothstep(0.06, 0.72, this.smoothActFloat);
     const wordIntro = immediate || this.reducedMotion ? 1 : clamp((t - 0.05) / 1.15, 0, 1);
     const easedWordIntro = 1 - Math.pow(1 - wordIntro, 3);
+    const narrowMobile = vpW() < 680;
+    this.wordmarkGroup.position.y = narrowMobile ? 0.56 : 0.92;
     this.wordmarkGroup.lookAt(this.camera.position.x, this.wordmarkGroup.position.y, this.camera.position.z);
+    const wordPeak = narrowMobile ? 0.24 : 0.44;
     this.wordmarkGlyphs.forEach((glyph, idx) => {
       const m = glyph.material as THREE.MeshBasicMaterial;
       const staggered = immediate || this.reducedMotion ? 1 : clamp((wordIntro - idx * 0.12) / 0.7, 0, 1);
       const easeStagger = 1 - Math.pow(1 - staggered, 3);
       glyph.position.y = (glyph.userData.baseY as number) - (1 - easeStagger) * 1.45;
-      m.opacity = easeStagger * easedWordIntro * wordFade * 0.68;
+      m.opacity = easeStagger * easedWordIntro * wordFade * wordPeak;
       glyph.visible = m.opacity > 0.008;
     });
 
@@ -1823,7 +1834,7 @@ export class SentinelWorld {
       }
     } else if (w < 768) {
       const heroBias = 1 - smoothstep(0.0, 0.75, this.smoothActFloat);
-      desiredOffY = h > 540 ? -h * 0.085 * heroBias : 0;
+      desiredOffY = h > 540 ? -h * 0.115 * heroBias : 0;
       const pxPerUnitMax = (w * 0.78) / 5.4;
       computedFitDist = h / (2 * tanHalfFov * Math.max(24, pxPerUnitMax));
     } else {

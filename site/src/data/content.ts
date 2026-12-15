@@ -351,6 +351,12 @@ export const SCREENSHOTS: ScreenshotSpec[] = [
     badge: 'Light · 1s Live',
   },
   {
+    src: './assets/settings-dark.png',
+    title: 'Settings (Dark)',
+    subtitle: 'Light/Dark theme, auth session, SQLite retention & polling cadence',
+    badge: 'Dark · Auth & WAL',
+  },
+  {
     src: './assets/graphics.png',
     title: 'Graphics',
     subtitle: 'NVML + PDH dedicated/shared VRAM, clocks & per-PID VRAM',
@@ -361,12 +367,6 @@ export const SCREENSHOTS: ScreenshotSpec[] = [
     title: 'Thermals',
     subtitle: 'Active GPU/ACPI/NVMe gauges with honest Ring0 disclosure',
     badge: 'Light · LHM v0.9.6',
-  },
-  {
-    src: './assets/settings-dark.png',
-    title: 'Settings (Dark)',
-    subtitle: 'Light/Dark theme, auth session, SQLite retention & polling cadence',
-    badge: 'Dark · Auth & WAL',
   },
 ];
 

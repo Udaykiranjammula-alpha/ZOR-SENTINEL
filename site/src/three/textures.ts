@@ -879,12 +879,12 @@ export function createWordmarkGlyphTexture(letter: string): THREE.CanvasTexture 
   const c = createCanvas(W, H);
   const ctx = getCtx2d(c);
 
-  const grad = ctx.createLinearGradient(0, 60, 0, H - 60);
-  grad.addColorStop(0.0, 'rgba(232, 238, 234, 0.94)');
-  grad.addColorStop(0.55, 'rgba(202, 212, 206, 0.86)');
-  grad.addColorStop(1.0, 'rgba(136, 148, 142, 0.72)');
+  const grad = ctx.createLinearGradient(0, 56, 0, H - 56);
+  grad.addColorStop(0.0, 'rgba(223, 231, 224, 0.78)');
+  grad.addColorStop(0.55, 'rgba(182, 194, 188, 0.48)');
+  grad.addColorStop(1.0, 'rgba(72, 82, 86, 0.12)');
 
-  ctx.font = '600 390px "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+  ctx.font = '300 370px "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = grad;
@@ -920,40 +920,24 @@ export function createApertureDiscTexture(): THREE.CanvasTexture {
   const ctx = getCtx2d(c);
   const cx = S * 0.5;
   const cy = S * 0.5;
-  const R = S * 0.45;
+  const R = S * 0.48;
 
-  const halo = ctx.createRadialGradient(cx, cy, R * 0.12, cx, cy, R);
-  halo.addColorStop(0.0, 'rgba(255, 114, 62, 0.46)');
-  halo.addColorStop(0.45, 'rgba(232, 76, 34, 0.24)');
-  halo.addColorStop(0.76, 'rgba(180, 44, 24, 0.08)');
+  /* Smooth luminous atmospheric corona — zero noisy dial ticks */
+  const halo = ctx.createRadialGradient(cx, cy, R * 0.04, cx, cy, R);
+  halo.addColorStop(0.0, 'rgba(255, 132, 76, 0.58)');
+  halo.addColorStop(0.24, 'rgba(232, 76, 34, 0.34)');
+  halo.addColorStop(0.55, 'rgba(156, 38, 18, 0.12)');
+  halo.addColorStop(0.82, 'rgba(84, 24, 14, 0.03)');
   halo.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
   ctx.fillStyle = halo;
   ctx.fillRect(0, 0, S, S);
 
-  /* Crisp precision vernier arc engravings around the thermal optical aperture */
-  ctx.strokeStyle = 'rgba(255, 184, 148, 0.34)';
-  ctx.lineWidth = 1.6;
+  /* Ultra-subtle hair-fine concentric lens horizon ring */
+  ctx.strokeStyle = 'rgba(255, 180, 144, 0.14)';
+  ctx.lineWidth = 1.0;
   ctx.beginPath();
-  ctx.arc(cx, cy, R * 0.72, 0, TAU);
+  ctx.arc(cx, cy, R * 0.54, 0, TAU);
   ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(223, 231, 224, 0.22)';
-  ctx.lineWidth = 1.1;
-  ctx.beginPath();
-  ctx.arc(cx, cy, R * 0.84, 0, TAU);
-  ctx.stroke();
-
-  for (let i = 0; i < 72; i += 1) {
-    const a = (i / 72) * TAU;
-    const inner = R * (i % 6 === 0 ? 0.67 : 0.70);
-    const outer = R * 0.72;
-    ctx.strokeStyle = i % 6 === 0 ? 'rgba(255, 200, 170, 0.48)' : 'rgba(223, 231, 224, 0.2)';
-    ctx.lineWidth = i % 6 === 0 ? 1.8 : 1.0;
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
-    ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
-    ctx.stroke();
-  }
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

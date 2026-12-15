@@ -121,7 +121,7 @@ function applyWordSplitReveal(elNode: HTMLElement): void {
           mask.setAttribute('aria-hidden', 'true');
           const word = document.createElement('span');
           word.className = 'word';
-          word.style.setProperty('--word-delay', `${Math.min(wordIdx * 34, 220)}ms`);
+          word.style.setProperty('--word-delay', `${Math.min(wordIdx * 20, 100)}ms`);
           word.textContent = token;
           wordIdx += 1;
           mask.appendChild(word);
@@ -354,11 +354,11 @@ function buildApp(): void {
 
         <button type="button" class="peek" id="peek-lab-btn" data-rv="fade" data-cursor aria-label="Open full-screen 3D Hardware Lab">
           <span class="peek-fr">
-            <img src="./assets/overview.png" alt="" loading="eager" decoding="async" />
+            <img src="./assets/settings-dark.png" alt="" loading="eager" decoding="async" />
             <span class="peek-play"><span id="peek-play-icon"></span></span>
           </span>
           <span class="peek-cap">
-            <b>3D HARDWARE LAB</b>
+            <b>ENTER 3D HARDWARE LAB</b>
             <i>ORBIT · EXPLODE · 6 PINS</i>
           </span>
         </button>
@@ -398,7 +398,7 @@ function buildApp(): void {
       <section class="sec" id="architecture" data-act="1">
         ${renderChapterHead(1, 'WIN32 · PDH · DXGI')}
         <div class="gate-grid">
-          <h2 class="display h-sec word-reveal" data-rv="up">Silicon truth without kernel drivers or bloat.</h2>
+          <h2 class="display h-sec word-reveal">Silicon truth without kernel drivers or bloat.</h2>
           <div class="gate-copy">
             <p class="lead" data-rv="up">
               ZOR Sentinel bypasses superficial averages. Every metric originates directly from native Windows instrumentation: instance-private processor counter deltas, normalized PDH boost ratios up to 500%, and adapter LUID matching via DXGI and NVML.
@@ -440,7 +440,7 @@ function buildApp(): void {
       <section class="sec" id="gallery" data-act="2">
         ${renderChapterHead(2, 'LIGHT & DARK CAPTURES')}
         <div class="cards-head">
-          <h2 class="display h-sec word-reveal" data-rv="up">Fifteen native screens from real Windows 11 hardware.</h2>
+          <h2 class="display h-sec word-reveal">Fifteen native screens from real Windows 11 hardware.</h2>
           <p class="body-lg" data-rv="up">
             Captured directly from a Ryzen 7 7435HS + RTX 3050 system running ZOR Sentinel natively. Inspect any plate full-resolution or browse every route below.
           </p>
@@ -471,7 +471,7 @@ function buildApp(): void {
       <section class="sec" id="telemetry" data-act="3">
         ${renderChapterHead(3, '6 COLLECTORS · 83 SENSORS')}
         <div class="cur-head">
-          <h2 class="display h-sec word-reveal" data-rv="up">Six hardware layers. Measured at microsecond precision.</h2>
+          <h2 class="display h-sec word-reveal">Six hardware layers. Measured at microsecond precision.</h2>
           <p class="body-lg" data-rv="up">
             Select any architectural layer to focus its hardware geometry inside the live 3D rig, or switch simulated workload presets to observe 16-core scaling and fan thermal curves.
           </p>
@@ -499,7 +499,7 @@ function buildApp(): void {
       <section class="sec" id="security" data-act="4">
         ${renderChapterHead(4, 'LOCAL-FIRST DEFENSE')}
         <div class="cards-head">
-          <h2 class="display h-sec word-reveal" data-rv="up">Local loopback security with honest limits.</h2>
+          <h2 class="display h-sec word-reveal">Local loopback security with honest limits.</h2>
           <p class="body-lg" data-rv="up">
             No hidden AI clouds, no telemetry beacons, no fake health guesses. Unsupported or HVCI/Ring0-gated registers return <code>null</code> (<code>—</code>) transparently.
           </p>
@@ -519,7 +519,7 @@ function buildApp(): void {
           <span class="eyebrow-dot" aria-hidden="true"></span>
           <span>Chapter 05 — Release Vault · <span id="dl-version">${DEFAULT_RELEASE.version}</span></span>
         </div>
-        <h2 class="display word-reveal" data-rv="up">Local first. Zero cloud.</h2>
+        <h2 class="display word-reveal">Local first. Zero cloud.</h2>
         <p class="body-lg fin-lead" data-rv="up">
           Self-contained Windows x64 bundle embedding Python 3.12.5, pinned wheels, React 19 UI, ZorSensorBridge.exe, and ZorTray.exe—runs offline on any Intel Core/Ultra or AMD Ryzen laptop.
         </p>
@@ -1517,6 +1517,22 @@ function buildApp(): void {
   };
 
   window.addEventListener('scroll', handleScroll, { passive: true });
+  window.addEventListener('hashchange', () => window.setTimeout(handleScroll, 20));
+  navLinks.forEach((link) => {
+    link.addEventListener('click', () => {
+      window.setTimeout(handleScroll, 40);
+      window.setTimeout(markRevealReady, 180);
+    });
+  });
+
+  let lastObservedScrollY = window.scrollY;
+  window.setInterval(() => {
+    if (Math.abs(window.scrollY - lastObservedScrollY) > 2) {
+      lastObservedScrollY = window.scrollY;
+      handleScroll();
+    }
+  }, 90);
+
   window.addEventListener('resize', () => {
     syncViewportWidthVar();
     if (window.innerWidth > 860) closeMobileDrawer();
