@@ -1,5 +1,12 @@
 # ZOR Sentinel
 
+## [Interactive preview](https://udaykiranjammula-alpha.github.io/ZOR-SENTINEL/session/)
+
+Run `python scripts/frame_session.py game.csv --opacity 0.88 --position +24+24` with a single-game PresentMon CSV containing FrameTime or MsBetweenPresents in milliseconds. This optional desktop overlay follows the first process and swap chain. Use a windowed or borderless game. Move it with the title bar.
+
+Compact mode shows 120 frames. Session view charts peaks over up to 36,000 frames. The 1% low is 1000 divided by the mean of the slowest 1% of intervals. Two CSV tests passed. Capture is external. Game compatibility and overhead remain unverified.
+
+
 **Real-time Windows 11/10 hardware telemetry, diagnostics, and secure remote management utility — zero AI/LLMs, 100% local-first.**
 
 [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](backend/requirements.txt)
